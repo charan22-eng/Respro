@@ -68,9 +68,13 @@ export function subscribeToUpdates(owner, repo, onEvent, { after } = {}) {
   return () => stream.close();
 }
 
-export async function sendChatMessage(messages, repoUrl, onChunk, signal) {
-  const conversation = messages.filter(message => !message.isError).slice(-15).map(({ role, content }) => ({ role, content }));
-  const response = await api('/chat', { method: 'POST', body: { messages: conversation, repoUrl }, signal });
+export const listChatModels = signal => json('/chat/models', { signal });
+
+export async function sendChatMessage(messages, repoUrl, onChunk, signal, modelOptions, snapshotOnly) {
+  const conversation = messages.filter(message => !message.isError).slice(-7).map(({ role, content }) => ({ role, content: content.slice(0, 3500) }));
+  if (conversation[0]?.role === 'assistant') conversation.shift();
+  const path = !repoUrl ? '/chat/help' : snapshotOnly ? '/chat/snapshot' : '/chat';
+  const response = await api(path, { method: 'POST', body: { messages: conversation, repoUrl, modelOptions }, signal });
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let text = '';

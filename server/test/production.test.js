@@ -402,6 +402,19 @@ test('Public sync uses the OAuth quota, and summary and commit analysis run from
   assert.equal((await readJob(atlas.key, jobId)).status, 'completed');
 });
 
+test('Public guide answers without a workspace and snapshot chat excludes member data', async () => {
+  const messages = [{ role: 'user', content: 'How do I open a private repository?' }];
+  const help = await request('/chat/help', { method: 'POST', body: { messages, modelOptions: { provider: 'guide' } } });
+  assert.equal(help.status, 200);
+  assert.match(await help.text(), /install the Respro GitHub App/);
+  const body = { messages, repoUrl: 'acme/atlas' };
+  const guest = await request('/chat/snapshot', { method: 'POST', body });
+  assert.equal(guest.status, 200);
+  assert.doesNotMatch(await guest.text(), /workflow\.md/);
+  assert.equal((await request('/chat', { method: 'POST', body })).status, 401);
+  assert.equal((await request('/chat/snapshot', { signedName: true, method: 'POST', body })).status, 403);
+});
+
 test('Code retrieval is scoped, opt-in and returns commit permalinks with streamed text', async () => {
   const settings = await request('/workspace/acme/atlas/settings', {
     signedName: true, method: 'PATCH', body: { indexCode: true, projectId: 'PVT_atlas', digestEnabled: true },

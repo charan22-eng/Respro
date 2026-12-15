@@ -259,15 +259,7 @@ function App() {
         return <TeamOperationsPage owner={owner} repo={repo} user={user} permitted={canUseWorkspace} installUrl={installUrl} query={workspace}
           onOpenCollisions={() => handleViewChange('collaboration')} />;
       case 'assistant':
-        return canUseWorkspace ? null : (
-          <section className="space-y-4">
-            <h1 className="page-title">Ask respro</h1>
-            <div className="premium-card space-y-3 p-4 sm:p-5">
-              <p className="text-sm text-surface-700">Ask respro is available to GitHub collaborators with access to this workspace.</p>
-              {!user && <a href={githubLoginUrl()} className="btn-primary">Sign in with GitHub</a>}
-            </div>
-          </section>
-        );
+        return null;
       default:
         return <OverviewPage repoData={repoData} summary={pulseData.summary} summaryError={pulseData.summaryError} aiPending={pulseData.aiPending}
           workspace={workspaceData} forecastLoading={needsWorkspace && workspace.isPending} onAnalyzeCommit={canUseWorkspace ? handleAnalyzeCommit : undefined}
@@ -293,6 +285,24 @@ function App() {
       <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:bg-surface-paper focus:px-4 focus:py-3">
         Skip to main content
       </a>
+
+      {!repoData && <button type="button" className="btn-primary fixed bottom-5 right-4 z-30 shadow-card-hover sm:right-7"
+        aria-haspopup="dialog" onClick={() => setOpenPanel('help')}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+          <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z"/><path d="M7 9h10M7 13h6"/>
+        </svg>
+        Ask respro
+      </button>}
+      {!repoData && openPanel === 'help' && <Dialog drawer titleId="respro-guide-title" onClose={() => setOpenPanel(null)}>
+        <div className="h-full space-y-5 overflow-y-auto p-4 sm:p-6">
+          <header className="flex items-center justify-between">
+            <h2 id="respro-guide-title" className="page-title">Ask respro</h2>
+            <button className="btn-ghost" type="button" onClick={() => setOpenPanel(null)}>Close</button>
+          </header>
+          <Suspense fallback={<p role="status">Loading the guide…</p>}><ChatPanel active /></Suspense>
+          <p className="text-sm leading-6 text-surface-600">For questions about code or recent changes, open a repository and select Ask respro in its workspace.</p>
+        </div>
+      </Dialog>}
 
       {!repoData && !isLoading && !isError && <LandingPage user={user} onSubmit={loadRepo} isLoading={isLoading} installUrl={installUrl} accountError={accountError} themeControl={themeControl} />}
 
@@ -379,10 +389,10 @@ function App() {
               {hasSnapshot && <Suspense fallback={<p role="status" className="text-sm text-surface-600">Loading view…</p>}>
                 <div key={workspaceKey}>{renderPage()}</div>
               </Suspense>}
-              {hasSnapshot && canUseWorkspace && (
+              {hasSnapshot && (
                 <Suspense fallback={activeView === 'assistant' ? <p role="status" className="text-sm text-surface-600">Loading Ask respro…</p> : null}>
                   <div hidden={activeView !== 'assistant'}>
-                    <ChatPanel key={workspaceKey} repoData={repoData} active={activeView === 'assistant'} draft={assistantDraft} />
+                    <ChatPanel key={workspaceKey + ':' + canUseWorkspace} snapshotOnly={!canUseWorkspace} repoData={repoData} active={activeView === 'assistant'} draft={assistantDraft} />
                   </div>
                 </Suspense>
               )}

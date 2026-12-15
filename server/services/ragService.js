@@ -60,12 +60,13 @@ export async function indexCodebase(repository, revision, signal) {
 export async function searchFiles(query, signal) {
   const settings = await readRecord('settings', 'workspace');
   if (!settings?.indexCode) return [];
-  const terms = [...new Set(query.toLowerCase().match(/[a-z0-9]{3,}/g) || [])].slice(0, 6);
+  const stopWords = new Set('how why can you what are the this that from does where and for explain give show with file files about'.split(' '));
+  const terms = [...new Set(query.toLowerCase().match(/[a-z0-9]{3,}/g) || [])].filter(term => !stopWords.has(term)).slice(0, 10);
   const db = await getDb();
   if (!terms.length) return [];
-  const filters = Array(terms.length).fill('LOWER(content) LIKE ?').join(' OR ');
-  const rows = await db.all('SELECT filepath, content, vector_json FROM file_embeddings WHERE repo_id=? AND (' + filters + ') LIMIT 100',
-    storedKey(), ...terms.map(term => '%' + term + '%'));
+  // The index is bounded at 250 chunks. Rank the full sample so semantic
+  // matches and filename matches can surface even without a literal text hit.
+  const rows = await db.all('SELECT filepath, content, vector_json FROM file_embeddings WHERE repo_id=? LIMIT 250', storedKey());
   if (!rows.length) return [];
   const vector = await getEmbedding(query, signal);
   return rows.map(row => {
@@ -73,5 +74,5 @@ export async function searchFiles(query, signal) {
     const text = (row.filepath + ' ' + source.text).toLowerCase();
     const score = terms.filter(term => text.includes(term)).length + cosineSimilarity(vector, JSON.parse(row.vector_json));
     return { ...source, filepath: row.filepath, score };
-  }).sort((a, b) => b.score - a.score).slice(0, 4);
+  }).filter(row => row.score >= 0.55).sort((a, b) => b.score - a.score).slice(0, 4);
 }

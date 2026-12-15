@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import ReactMarkdown from 'react-markdown';
 import { sendChatMessage } from '../utils/api';
 import { repositoryTime } from '../utils/repositoryStatus';
+import ChatModelPicker, { modelReady, useModelCatalog } from './ChatModelPicker';
 import BranchActivity from './BranchActivity';
 
 /**
@@ -163,15 +164,20 @@ function ChatMessage({ message, isStreaming }) {
           <p className="text-sm whitespace-pre-wrap">{message.content}</p>
         ) : (
           <div className="chat-markdown text-sm leading-6">
-            <ReactMarkdown>{message.content}</ReactMarkdown>
+            <ReactMarkdown disallowedElements={['img', 'a']} unwrapDisallowed>{message.content}</ReactMarkdown>
           </div>
         )}
         {!!message.sources?.length && (
           <div className="mt-3 border-t border-surface-200 pt-2">
-            <p className="mb-1 text-xs font-semibold text-surface-800">Repository sources</p>
+            <details>
+            <summary className="cursor-pointer py-1 text-xs font-semibold text-surface-800">{message.sources[0].url ? 'Repository sources (' + message.sources.length + ')' : 'Guide sources (' + message.sources.length + ')'}</summary>
             <ol className="space-y-1 text-xs">
-              {message.sources.map(source => <li key={source.url}><a className="block break-all rounded-md border border-surface-200 bg-surface-paper px-2.5 py-2 font-mono text-brand-800 hover:underline" href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}
+              {message.sources.map((source, index) => <li key={source.url || source.title}>
+                {source.url ? <a className="block break-words rounded-md border border-surface-200 bg-surface-paper px-2.5 py-2 font-mono text-brand-800 hover:underline" href={source.url} target="_blank" rel="noreferrer">[{index + 1}] {source.title}</a>
+                  : <details><summary className="cursor-pointer py-1 text-brand-800">[{index + 1}] {source.title}</summary><p className="py-1 leading-5">{source.text}</p></details>}
+              </li>)}
             </ol>
+            </details>
           </div>
         )}
         {isStreaming && (
@@ -190,7 +196,18 @@ ChatMessage.propTypes = {
 /**
  * Main ChatPanel Component
  */
-function ChatPanel({ repoData, active, draft }) {
+const helpQuestions = [
+  'How do I open a private repository?',
+  'Why are commits missing after sync?',
+  'How do I check for merge conflicts?',
+  'Can I use a local model?',
+].map(text => ({ text, icon: 'target' }));
+
+function ChatPanel({ repoData, active, draft, snapshotOnly = false }) {
+  const [help, setHelp] = useState(!repoData);
+  const [options, setOptions] = useState({ provider: repoData ? 'ollama' : 'guide' });
+  const catalog = useModelCatalog(active && options.provider === 'ollama');
+  const ready = modelReady(options, catalog);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
@@ -200,13 +217,19 @@ function ChatPanel({ repoData, active, draft }) {
 
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
-    if (draft?.sha) setInput('What should I check in commit ' + draft.sha + '?');
+    if (draft?.sha) {
+      if (request.current) {
+        request.current.abort();
+        request.current = null;
+        setIsStreaming(false);
+        clearChat();
+      }
+      if (help) switchScope(false);
+      setInput('What should I check in commit ' + draft.sha + '?');
+    }
   }, [draft]);
 
-  const smartSuggestions = useMemo(() => 
-    generateSmartSuggestions(repoData), 
-    [repoData]
-  );
+  const smartSuggestions = useMemo(() => help ? helpQuestions : generateSmartSuggestions(repoData), [help, repoData]);
 
   useEffect(() => {
     const scrollArea = scrollRef.current;
@@ -215,10 +238,11 @@ function ChatPanel({ repoData, active, draft }) {
 
   const handleSend = async (text) => {
     const messageText = text || input.trim();
-    if (!messageText || isStreaming) return;
+    if (!ready || !messageText || isStreaming) return;
 
     const userMessage = { role: 'user', content: messageText };
-    const updatedMessages = [...messages, userMessage];
+    const updatedMessages = [...messages.filter(item => !item.isError), userMessage];
+    if (options.provider === 'ollama' && !options.model) setOptions({ ...options, model: catalog.data.preferred });
     setMessages(updatedMessages);
     setInput('');
     setIsStreaming(true);
@@ -229,25 +253,32 @@ function ChatPanel({ repoData, active, draft }) {
     try {
       const result = await sendChatMessage(
         updatedMessages,
-        repoData.meta.fullName || repoData.meta.owner + '/' + repoData.meta.name,
+        help ? null : repoData.meta.fullName || repoData.meta.owner + '/' + repoData.meta.name,
         (_chunk, accumulated) => {
           setStreamingText(accumulated);
         },
         controller.signal,
+        options.provider === 'ollama' ? { ...options, model: options.model || catalog.data.preferred } : options,
+        snapshotOnly,
       );
 
+      if (request.current !== controller) return;
       setMessages(prev => [...prev, { role: 'assistant', content: result.answer, sources: result.sources }]);
       setStreamingText('');
     } catch (error) {
-      if (!controller.signal.aborted) setMessages(prev => [...prev, {
+      if (request.current !== controller) return;
+      setInput(messageText);
+      setMessages(prev => [...prev.slice(0, -1), {
         role: 'assistant',
-        content: `The chat request failed. ${error.message}`,
+        content: controller.signal.aborted ? 'Response stopped. You can edit your question and send it again.' : error.message,
         isError: true
       }]);
       setStreamingText('');
     } finally {
-      request.current = null;
-      setIsStreaming(false);
+      if (request.current === controller) {
+        request.current = null;
+        setIsStreaming(false);
+      }
     }
   };
 
@@ -255,21 +286,37 @@ function ChatPanel({ repoData, active, draft }) {
     setMessages([]);
     setStreamingText('');
   };
-  const latestSources = messages.findLast(message => message.sources?.length)?.sources ?? [];
+  function switchScope(nextHelp) {
+    setHelp(nextHelp);
+    setOptions({ provider: nextHelp ? 'guide' : 'ollama' });
+    clearChat();
+    setInput('');
+  }
+  const latestSources = messages.at(-1)?.sources ?? [];
 
   return (
     <div className="min-w-0 space-y-5">
-      <header>
+      {repoData && <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="page-title"><span className="lg:hidden">Ask respro</span><span className="hidden lg:inline">Repository assistant</span></h1>
-        <p className="mt-1.5 text-sm text-surface-600">Investigate the workspace with answers linked to GitHub data and exact revisions.</p>
-      </header>
-      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-5">
-        <section aria-label="Repository chat" className="premium-card flex h-[min(38rem,70dvh)] min-h-[26rem] min-w-0 flex-col overflow-hidden">
+        <nav className="view-tabs" aria-label="Question topic">
+          <button type="button" className="view-tab" disabled={isStreaming} aria-pressed={!help} onClick={() => help && switchScope(false)}>Repository</button>
+          <button type="button" className="view-tab" disabled={isStreaming} aria-pressed={help} onClick={() => !help && switchScope(true)}>Respro help</button>
+        </nav>
+      </header>}
+      <div className={repoData ? 'grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : 'min-w-0'}>
+        <div className="min-w-0 space-y-3">
+        <ChatModelPicker options={options} catalog={catalog} help={help} disabled={isStreaming}
+          change={next => {
+            if (next.provider !== options.provider || next.model !== options.model || next.apiKey !== options.apiKey) clearChat();
+            setOptions(next);
+          }} />
+        {messages.length > 0 && <p className="text-xs text-surface-600">Changing topic, provider, key or model starts a fresh chat.</p>}
+        <section aria-label={help ? 'Website help' : 'Repository chat'} className="premium-card flex h-[min(36rem,60dvh)] min-h-[23rem] min-w-0 flex-col overflow-hidden">
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-surface-200 px-4 py-2.5">
-            <h2 className="section-title">Conversation</h2>
+            <h2 className="section-title">{help ? 'Using Respro' : 'Conversation'}</h2>
             {isStreaming ? (
               <button type="button" className="btn-secondary" onClick={() => request.current?.abort()}>Stop response</button>
-            ) : messages.length > 0 && <button type="button" className="btn-ghost" onClick={clearChat}>Clear chat</button>}
+            ) : messages.length > 0 && <button type="button" className="btn-ghost" onClick={() => { clearChat(); setInput(''); setOptions(({ provider, model }) => ({ provider, model })); }}>Clear chat</button>}
           </div>
 
           <div ref={scrollRef} role="log" aria-label="Chat messages" className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
@@ -278,7 +325,7 @@ function ChatPanel({ repoData, active, draft }) {
               <div className="space-y-4">
                 <div className="py-1">
                   <p className="text-sm text-surface-500">
-                    Ask about a commit, pull request, or file in this repository.
+                    {help ? 'What would you like to do?' : snapshotOnly ? 'Ask about the public README, commits, branches and pull requests.' : 'Ask about commits, pull requests or indexed files in this repository.'}
                   </p>
                 </div>
             
@@ -286,7 +333,7 @@ function ChatPanel({ repoData, active, draft }) {
                   {smartSuggestions.map((suggestion, i) => (
                     <button
                       key={i}
-                      onClick={() => handleSend(suggestion.text)}
+                      onClick={() => ready ? handleSend(suggestion.text) : setInput(suggestion.text)}
                       className="group flex w-full items-center gap-3 px-1 py-3 text-left text-sm hover:bg-surface-100"
                     >
                       <div className="flex h-6 w-6 shrink-0 items-center justify-center text-brand-800">
@@ -324,14 +371,14 @@ function ChatPanel({ repoData, active, draft }) {
           </div>
 
           {/* Input area */}
-          <form onSubmit={event => { event.preventDefault(); handleSend(); }} className="shrink-0 space-y-2 border-t border-surface-200 p-3 sm:p-4">
-              <label htmlFor="repository-question" className="block text-sm font-semibold">Ask about this repository</label>
+          <form onSubmit={event => { event.preventDefault(); handleSend(); }} className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-surface-200 p-3 sm:p-4">
+              <label htmlFor="repository-question" className="col-span-2 block text-sm font-semibold">{help ? 'Ask about Respro' : 'Ask about this repository'}</label>
               <input
                 id="repository-question"
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                aria-label="Ask a question about this repository"
+                aria-label={help ? 'Ask about Respro' : 'Ask a question about this repository'}
                 placeholder="Ask a question..."
                 maxLength={3500}
                 disabled={isStreaming}
@@ -339,14 +386,18 @@ function ChatPanel({ repoData, active, draft }) {
               />
               <button
                 type="submit"
-                disabled={isStreaming || !input.trim()}
-                className="btn-primary w-full"
+                disabled={isStreaming || !input.trim() || !ready}
+                className="btn-primary lg:min-h-11" aria-label="Send question"
               >
-                Send question
+                Send
               </button>
           </form>
         </section>
-        <aside className="review-column space-y-4">
+        </div>
+        {repoData && (help ? <aside className="review-column space-y-2 pt-5">
+          <h2 className="section-title">About the guide</h2>
+          <p className="text-sm leading-6 text-surface-600">This mode uses Respro instructions only. Switch to Repository to ask about {repoData.meta.fullName}.</p>
+        </aside> : <aside className="review-column space-y-4">
           <div className="hidden lg:block"><BranchActivity repoData={repoData} /></div>
           <section className="premium-card min-w-0 space-y-3 p-4 sm:p-5">
             <h2 className="section-title">Repository sources</h2>
@@ -355,10 +406,10 @@ function ChatPanel({ repoData, active, draft }) {
               <p className="mt-1 break-words text-xs">{[repoData.meta.defaultBranch, repositoryTime(repoData.fetchedAt)].filter(Boolean).join(' · ') || 'Snapshot timestamp unavailable'}</p>
             </div>
             {latestSources.length ? <ul className="space-y-2">
-              {latestSources.map(source => <li key={source.url}><a className="block break-words rounded-lg bg-surface-100 p-3 font-mono text-xs text-brand-800 hover:underline" href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}
+              {latestSources.map((source, index) => <li key={source.url}><a className="block break-words rounded-lg bg-surface-100 p-3 font-mono text-xs text-brand-800 hover:underline" href={source.url} target="_blank" rel="noreferrer">[{index + 1}] {source.title}</a></li>)}
             </ul> : <p className="text-xs leading-5 text-surface-600">Citations from an answer will open the referenced revisions.</p>}
           </section>
-        </aside>
+        </aside>)}
       </div>
     </div>
   );
@@ -366,6 +417,7 @@ function ChatPanel({ repoData, active, draft }) {
 
 ChatPanel.propTypes = {
   active: PropTypes.bool,
+  snapshotOnly: PropTypes.bool,
   draft: PropTypes.shape({ sha: PropTypes.string }),
   repoData: PropTypes.shape({
     meta: PropTypes.object.isRequired,
@@ -375,7 +427,7 @@ ChatPanel.propTypes = {
     issues: PropTypes.array,
     contributors: PropTypes.array,
     blockers: PropTypes.array
-  }).isRequired
+  })
 };
 
 export default ChatPanel;

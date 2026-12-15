@@ -8,6 +8,8 @@ import { publicRepository, repoAccess } from '../services/repositoryAccess.js';
 import { commitSha } from '../services/repositoryIdentity.js';
 import { readRecord, readSnapshot } from '../services/repositoryStore.js';
 import { eventCursor, streamRepositoryEvents } from '../services/sseService.js';
+import { config } from '../config.js';
+import { localModels } from '../services/chatModels.js';
 import { streamChatResponse } from '../services/chatService.js';
 
 const router = express.Router();
@@ -72,7 +74,15 @@ router.get('/snapshot/:owner/:repo', repoAccess(), asyncRoute(async (req, res) =
 
 router.get('/events/:owner/:repo', budget('events', 12), repoAccess(), asyncRoute(streamRepositoryEvents));
 
-router.post('/chat', budget('chat', 4), repoAccess('member', req => req.body?.repoUrl), asyncRoute(async (req, res) => {
+const canRunLocal = req => !config.production || Boolean(req.session?.user);
+router.get('/chat/models', budget('chat-models', 20), asyncRoute(async (req, res) => {
+  res.json(canRunLocal(req) ? await localModels() : { models: [], signInRequired: true });
+}));
+
+const chat = scope => asyncRoute(async (req, res) => {
+  if (scope === 'snapshot' && (req.repository.private || req.repository.role !== 'viewer')) {
+    throw new HttpError(403, 'SNAPSHOT_ONLY', 'Refresh the workspace to use your current repository access.');
+  }
   const controller = new AbortController();
   res.on('close', () => controller.abort());
   const send = frame => {
@@ -87,7 +97,8 @@ router.post('/chat', budget('chat', 4), repoAccess('member', req => req.body?.re
     }
   };
   try {
-    const result = await streamChatResponse(req.body.messages, req.repository, chunk => send({ chunk }), controller.signal);
+    const result = await streamChatResponse(req.body?.messages, req.repository, chunk => send({ chunk }),
+      controller.signal, req.body?.modelOptions, scope, canRunLocal(req));
     send({ done: true, fullResponse: result.answer, sources: result.sources });
     if (!res.destroyed) res.end();
   } catch (error) {
@@ -97,7 +108,11 @@ router.post('/chat', budget('chat', 4), repoAccess('member', req => req.body?.re
     send({ error: error instanceof HttpError ? error.message : 'The chat service could not finish this response.' });
     res.end();
   }
-}));
+});
+
+router.post('/chat/help', budget('chat-help', 12), chat('help'));
+router.post('/chat/snapshot', budget('chat', 4), repoAccess('viewer', req => req.body?.repoUrl), chat('snapshot'));
+router.post('/chat', budget('chat', 4), repoAccess('member', req => req.body?.repoUrl), chat('repository'));
 
 router.post('/commit/analyze', budget('analyze', 8), repoAccess('member', req => req.body?.owner + '/' + req.body?.repo), asyncRoute(async (req, res) => {
   const sha = commitSha(req.body.sha);
