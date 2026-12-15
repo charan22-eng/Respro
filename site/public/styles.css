@@ -1,0 +1,135 @@
+@font-face {
+  font-family: Geist;
+  src: url("./geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --paper: #e8eee3;
+  --ink: #10251e;
+  --muted: #445c52;
+  --line: #becdc0;
+  --red: #c9321c;
+  --bright: #ed452a;
+  font-family: Geist, system-ui, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+a { color: inherit; text-underline-offset: 0.2em; }
+a:focus-visible { outline: 2px solid var(--red); outline-offset: 4px; }
+.frame { width: min(calc(100% - 3rem), 86rem); margin-inline: auto; }
+.header { border-bottom: 1px solid var(--line); }
+.header-inner, .footer-inner {
+  min-height: 4rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 1.38rem;
+  font-weight: 790;
+  letter-spacing: -0.05em;
+  text-decoration: none;
+}
+
+.mark { width: 0.9rem; height: 0.9rem; background: var(--bright); transform: rotate(15deg); }
+.github, .download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 99rem;
+  font-weight: 665;
+  text-decoration: none;
+}
+
+.github { min-height: 2.45rem; padding: 0.45rem 1.12rem; color: var(--paper); background: var(--ink); font-size: 0.9rem; }
+.github:hover { background: #294338; }
+.hero {
+  display: grid;
+  align-items: center;
+  gap: clamp(2.5rem, 5vw, 5rem);
+  padding-block: clamp(5.6rem, 10vw, 9rem) clamp(3.75rem, 7vw, 6rem);
+}
+
+.release {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  min-height: 2rem;
+  border: 1px solid var(--ink);
+  border-radius: 99rem;
+  padding: 0.25rem 0.85rem;
+  font: 0.8rem ui-monospace, "Cascadia Mono", monospace;
+  text-decoration: none;
+}
+
+.release:hover { background: #d8e2d6; }
+.release-dot { flex: 0 0 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--bright); }
+h1 {
+  margin: 1.55rem 0 1.9rem;
+  font-size: clamp(2.75rem, 9.8vw, 6.6rem);
+  font-weight: 840;
+  line-height: 0.98;
+  letter-spacing: -0.076em;
+}
+
+h1 strong { color: var(--red); font-weight: inherit; }
+.intro {
+  max-width: 31rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: clamp(1.05rem, 1.7vw, 1.28rem);
+  line-height: 1.52;
+  text-wrap: pretty;
+}
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem 1.4rem; margin-top: 1.8rem; }
+.download { min-height: 3.35rem; justify-content: space-between; padding: 0.65rem 1.3rem; gap: 1rem; background: var(--red); color: #fff; }
+.download:hover { background: #a92715; }
+.download-arrow { font-size: 1.33rem; font-weight: 550; line-height: 0.85; }
+.setup { min-height: 2.75rem; display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.95rem; font-weight: 650; }
+.setup:hover, .footer a:hover { color: var(--red); }
+.requirements { margin: 0.85rem 0 0; color: var(--muted); font: 0.75rem/1.6 ui-monospace, "Cascadia Mono", monospace; }
+
+.product { min-width: 0; margin: 0; }
+.product-window { overflow: hidden; border: 1px solid var(--ink); border-radius: 0.85rem; box-shadow: 0 20px 45px -26px #10251e70; }
+.product-title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem 0.85rem;
+  background: var(--ink);
+  color: var(--paper);
+  font: 0.78rem ui-monospace, "Cascadia Mono", monospace;
+}
+
+.product-title span { width: 0.43rem; height: 0.43rem; border-radius: 50%; background: var(--bright); }
+.product img { display: block; width: 100%; height: auto; }
+figcaption { color: var(--muted); font-size: 0.85rem; line-height: 1.5; margin-top: 0.85rem; }
+.highlights { display: grid; gap: 1rem 2rem; border-top: 1px solid var(--line); padding-block: 2rem 3.5rem; }
+.highlights h2 { margin: 0 0 0.4rem; font-weight: 735; letter-spacing: -0.035em; font-size: 1.2rem; }
+.highlights p { margin: 0; max-width: 32ch; color: var(--muted); line-height: 1.55; }
+.footer { border-top: 1px solid var(--line); }
+.footer-inner { padding-block: 1rem; flex-wrap: wrap; }
+.footer nav { display: flex; flex-wrap: wrap; gap: 1.25rem; color: var(--muted); font-size: 0.875rem; }
+
+@media (min-width: 46rem) {
+  .highlights { grid-template-columns: repeat(3, 1fr); }
+}
+
+@media (min-width: 62rem) {
+  .frame { width: min(100% - 5rem, 86rem); }
+  .hero { grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr); }
+  h1 { font-size: clamp(3.6rem, 6.7vw, 6.6rem); }
+}

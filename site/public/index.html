@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#e8eee3">
+    <meta name="description" content="Download the latest release of Respro, the open-source GitHub workspace for code review, repository activity and AI-assisted exploration.">
+    <meta property="og:title" content="Respro — Review the repo, faster.">
+    <meta property="og:description" content="Get the latest Respro release and start exploring your GitHub repositories.">
+    <meta property="og:type" content="website">
+    <title>Download Respro — Review the repo, faster.</title>
+    <link rel="icon" href="./favicon.png" type="image/png">
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./release.js"></script>
+  </head>
+  <body>
+    <header class="header">
+      <div class="frame header-inner">
+        <a class="wordmark" href="./" aria-label="Respro download page"><span class="mark" aria-hidden="true"></span>Respro</a>
+        <a class="github" href="https://github.com/charan22-eng/Respro">GitHub <span aria-hidden="true">↗︎</span></a>
+      </div>
+    </header>
+    <main>
+      <section class="frame hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <a class="release" data-release href="https://github.com/charan22-eng/Respro/releases/latest">
+            <span class="release-dot" aria-hidden="true"></span>
+            <span data-version>Latest release</span>
+          </a>
+          <h1 id="hero-title">Review the<br><strong>repo, faster.</strong></h1>
+          <p class="intro">Respro is an open-source workspace for GitHub. Browse commit history, prioritize pull requests, and ask AI questions about your code.</p>
+          <div class="actions">
+            <a class="download" data-download href="https://github.com/charan22-eng/Respro/releases/latest">
+              <span data-download-label>Get the latest release</span>
+              <span class="download-arrow" aria-hidden="true">↓</span>
+            </a>
+            <a class="setup" href="https://github.com/charan22-eng/Respro#local-development">Setup guide <span aria-hidden="true">↗︎</span></a>
+          </div>
+          <p class="requirements">Source code · Node.js 24+ · Git 2.38+</p>
+        </div>
+        <figure class="product">
+          <div class="product-window">
+            <div class="product-title"><span aria-hidden="true"></span> Repository assistant</div>
+            <img src="./workspace.webp" width="1440" height="900" alt="Respro answering a question about its GitHub README with a local Ollama model.">
+          </div>
+          <figcaption>Ask about a repository and check the sources behind the answer.</figcaption>
+        </figure>
+      </section>
+      <section class="frame highlights" aria-label="What Respro does">
+        <article>
+          <h2>Follow the changes</h2>
+          <p>Trace commits across branches and open the exact revision on GitHub.</p>
+        </article>
+        <article>
+          <h2>Review what matters</h2>
+          <p>Find pull requests awaiting review and inspect confirmed merge conflicts.</p>
+        </article>
+        <article>
+          <h2>Choose your model</h2>
+          <p>Ask about a repository with Ollama, OpenAI, Gemini, or Claude.</p>
+        </article>
+      </section>
+    </main>
+    <footer class="footer">
+      <div class="frame footer-inner">
+        <a class="wordmark" href="./"><span class="mark" aria-hidden="true"></span>Respro</a>
+        <nav aria-label="Project links">
+          <a data-release href="https://github.com/charan22-eng/Respro/releases/latest">Release notes</a>
+          <a href="https://github.com/charan22-eng/Respro/issues">Report an issue</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
