@@ -1,90 +1,68 @@
-import { exec } from 'child_process';
-import { promisify } from 'util';
-import path from 'path';
-import fs from 'fs/promises';
-import { Mutex } from 'async-mutex';
-import { indexCodebase } from './ragService.js';
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { promisify } from 'node:util';
+import path from 'node:path';
+import fs from 'node:fs/promises';
+import { config } from '../config.js';
+import { currentRepository, parseRepoUrl } from './repositoryIdentity.js';
 
-const execAsync = promisify(exec);
-const REPOS_DIR = process.env.REPOS_DIR || path.join(process.cwd(), '.repos');
+const exec = promisify(execFile);
+const root = path.resolve(config.dataDir);
 
-// Prevent concurrent fetches on the same repo
-const repoMutexes = new Map();
-function getRepoMutex(owner, repo) {
-  const key = `${owner}/${repo}`;
-  if (!repoMutexes.has(key)) {
-    repoMutexes.set(key, new Mutex());
+export class GitError extends Error {
+  constructor(error) {
+    super('Git could not complete the operation.');
+    this.code = 'GIT_OPERATION_FAILED';
+    this.exitCode = typeof error.code === 'number' ? error.code : null;
+    this.output = error.stdout || '';
   }
-  return repoMutexes.get(key);
 }
 
-function getRepoPath(owner, repo) {
-  return path.join(REPOS_DIR, `${owner}-${repo}.git`);
-}
-
-/**
- * Ensures a bare clone of the repository exists and is up to date.
- */
-export async function ensureClone(owner, repo, token = null) {
-  const repoPath = getRepoPath(owner, repo);
-  const mutex = getRepoMutex(owner, repo);
-  const release = await mutex.acquire();
-  
+export async function runGit(args, { cwd, token, maxBuffer = 2 * 1024 * 1024, signal } = {}) {
+  const env = {};
+  const allowed = new Set(['path', 'pathext', 'systemroot', 'windir', 'temp', 'tmp', 'tmpdir', 'systemdrive', 'comspec', 'programfiles', 'lang']);
+  for (const [key, value] of Object.entries(process.env)) {
+    if (allowed.has(key.toLowerCase())) env[key] = value;
+  }
+  Object.assign(env, {
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_LFS_SKIP_SMUDGE: '1',
+    GIT_PAGER: 'cat',
+    GIT_CONFIG_COUNT: token ? '4' : '3',
+    GIT_CONFIG_KEY_0: 'protocol.allow', GIT_CONFIG_VALUE_0: 'never',
+    GIT_CONFIG_KEY_1: 'protocol.https.allow', GIT_CONFIG_VALUE_1: 'always',
+    GIT_CONFIG_KEY_2: 'http.followRedirects', GIT_CONFIG_VALUE_2: 'false',
+    ...(token ? {
+      GIT_CONFIG_KEY_3: 'http.https://github.com/.extraHeader',
+      GIT_CONFIG_VALUE_3: 'Authorization: Basic ' + Buffer.from('x-access-token:' + token).toString('base64'),
+    } : {}),
+  });
   try {
-    const authUrl = `https://github.com/${owner}/${repo}.git`;
-    
-    // Pass token securely via extraHeader instead of embedding in URL
-    const b64Token = token ? Buffer.from(`x-access-token:${token}`).toString('base64') : '';
-    const extraHeader = token ? `-c http.extraHeader="AUTHORIZATION: basic ${b64Token}"` : '';
-      
-    try {
-      await fs.access(repoPath);
-      // Exists, just fetch latest
-      console.log(`[CloneService] Fetching latest for ${owner}/${repo}...`);
-      await execAsync(`git ${extraHeader} fetch origin "+refs/heads/*:refs/heads/*" --prune`, { cwd: repoPath });
-    } catch {
-      // Doesn't exist, create bare clone
-      console.log(`[CloneService] Creating bare clone for ${owner}/${repo}...`);
-      await fs.mkdir(REPOS_DIR, { recursive: true });
-      await execAsync(`git ${extraHeader} clone --bare ${authUrl} ${repoPath}`);
-      
-      // Initial codebase indexing (fire and forget in background)
-      indexCodebase(owner, repo).catch(err => console.error('[CloneService] Initial RAG indexing failed:', err));
-    }
-    return repoPath;
+    return (await exec('git', args, {
+      cwd, env, signal, maxBuffer, encoding: 'utf8', windowsHide: true, shell: false, timeout: 45000,
+    })).stdout;
   } catch (error) {
-    console.error(`[CloneService] Error syncing ${owner}/${repo}:`, error.message);
-    throw error;
-  } finally {
-    release();
+    throw new GitError(error);
   }
 }
 
-/**
- * Cleans up bare clones that haven't been accessed/fetched in 7 days.
- */
-export async function cleanupUnusedClones() {
-  try {
-    const files = await fs.readdir(REPOS_DIR);
-    const now = Date.now();
-    const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-    
-    for (const file of files) {
-      if (!file.endsWith('.git')) continue;
-      
-      const repoPath = path.join(REPOS_DIR, file);
-      const stats = await fs.stat(repoPath);
-      
-      // Check last modified time
-      if (now - stats.mtimeMs > SEVEN_DAYS_MS) {
-        console.log(`[CloneService] Cleaning up inactive clone: ${file}`);
-        await fs.rm(repoPath, { recursive: true, force: true });
-      }
-    }
-  } catch (error) {
-    // Ignore errors if directory doesn't exist yet
-    if (error.code !== 'ENOENT') {
-      console.error('[CloneService] Failed to clean up clones:', error.message);
-    }
-  }
+export function clonePath() {
+  const key = currentRepository().key;
+  return path.join(root, createHash('sha256').update(key).digest('hex') + '.git');
+}
+
+export async function ensureClone(owner, repo, token, { refspecs, signal } = {}) {
+  const target = parseRepoUrl(owner + '/' + repo);
+  const cwd = clonePath();
+  const url = 'https://github.com/' + target.owner + '/' + target.repo + '.git';
+  await fs.mkdir(cwd, { recursive: true });
+  // Keep only refs needed for the job. GitHub verifies and serves the requested refs and objects.
+  await runGit(['init', '--bare', cwd], { signal });
+  await runGit(['config', 'remote.origin.url', url], { cwd, signal });
+  await runGit(['config', 'remote.origin.promisor', 'true'], { cwd, signal });
+  await runGit(['config', 'remote.origin.partialclonefilter', 'blob:none'], { cwd, signal });
+  await runGit(['fetch', '--depth=350', '--no-tags', '--no-recurse-submodules', '--filter=blob:none', 'origin', ...(refspecs || ['+HEAD:refs/respro/default'])], { cwd, token, signal });
+  return cwd;
 }

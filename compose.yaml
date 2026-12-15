@@ -1,0 +1,51 @@
+
+# Serve the published loopback port through a local HTTPS reverse proxy.
+x-respro: &respro
+  build: .
+  env_file:
+    - ${RESPRO_ENV_FILE:-server/.env}
+  environment:
+    NODE_ENV: production
+    INLINE_WORKER: "0"
+    TRUST_PROXY: "1"
+    PORT: "3002"
+    RESPRO_DATA_DIR: /var/lib/respro/repositories
+  init: true
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: respro
+      POSTGRES_USER: respro
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Specify the database password for the local PostgreSQL service}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U respro -d respro"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+  api:
+    <<: *respro
+    ports:
+      - "127.0.0.1:3002:3002"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/api/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  worker:
+    <<: *respro
+    command: ["node", "worker.js"]
+    volumes:
+      - repository-data:/var/lib/respro/repositories
+
+volumes:
+  postgres-data:
+  repository-data:

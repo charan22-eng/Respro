@@ -63,25 +63,25 @@ function CommitSummaryCard({ commit, owner, repo, onClose }) {
   }
 
   const typeColors = {
-    feature: 'bg-accent-100 text-accent-700',
-    bugfix: 'bg-red-100 text-red-700',
+    feature: 'bg-success-100 text-success-700',
+    bugfix: 'bg-danger-100 text-danger-700',
     refactor: 'bg-brand-100 text-brand-700',
-    docs: 'bg-yellow-100 text-yellow-700',
-    test: 'bg-purple-100 text-purple-700',
+    docs: 'bg-warning-100 text-warning-700',
+    test: 'bg-plum-100 text-plum-700',
     chore: 'bg-surface-100 text-surface-600',
-    style: 'bg-pink-100 text-pink-700',
+    style: 'bg-danger-100 text-danger-700',
     commit: 'bg-brand-100 text-brand-700',
-    merge: 'bg-purple-100 text-purple-700',
+    merge: 'bg-plum-100 text-plum-700',
   };
 
   const impactColors = {
-    high: 'text-red-600',
-    medium: 'text-yellow-600',
-    low: 'text-accent-600',
+    high: 'text-danger-600',
+    medium: 'text-warning-600',
+    low: 'text-success-600',
   };
 
   return (
-    <div className="h-full flex flex-col premium-card">
+    <div className="premium-card flex h-full min-h-0 min-w-0 flex-col">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-surface-200">
         <div className="flex items-center space-x-2">
@@ -96,7 +96,7 @@ function CommitSummaryCard({ commit, owner, repo, onClose }) {
               <code className="text-xs text-surface-500 font-mono">{commit?.sha?.substring(0, 7)}</code>
               {source && (
                 <span className={`text-xs px-1.5 py-0.5 rounded-lg ${
-                  source === 'playbook' ? 'bg-accent-100 text-accent-600' : 'bg-brand-100 text-brand-600'
+                  source === 'playbook' ? 'bg-success-100 text-success-600' : 'bg-brand-100 text-brand-600'
                 }`}>
                   {source === 'playbook' ? 'cached' : 'live'}
                 </span>
@@ -105,8 +105,10 @@ function CommitSummaryCard({ commit, owner, repo, onClose }) {
           </div>
         </div>
         <button
+          type="button"
           onClick={onClose}
-          className="p-1.5 hover:bg-surface-100 rounded-full transition-all duration-200"
+          className="icon-button"
+          aria-label="Close commit analysis"
         >
           <svg className="w-5 h-5 text-surface-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -115,7 +117,7 @@ function CommitSummaryCard({ commit, owner, repo, onClose }) {
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-auto p-4">
+      <div className="min-h-0 flex-1 break-words overflow-auto p-3 sm:p-4">
         {loading && (
           <div className="flex flex-col items-center justify-center h-full space-y-3">
             <svg className="animate-spin h-8 w-8 text-brand-500" fill="none" viewBox="0 0 24 24">
@@ -127,9 +129,9 @@ function CommitSummaryCard({ commit, owner, repo, onClose }) {
         )}
 
         {error && (
-          <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-700">
+          <div className="bg-danger-50 border border-danger-200 rounded-xl p-4 text-sm text-danger-700">
             <div className="font-medium mb-1">Analysis failed</div>
-            <div className="text-red-600">{error}</div>
+            <div className="text-danger-600">{error}</div>
           </div>
         )}
 
@@ -157,7 +159,7 @@ function CommitSummaryCard({ commit, owner, repo, onClose }) {
             {/* Before/After from playbook */}
             {(analysis.before || analysis.after) && (
               <div className="bg-surface-50 rounded-xl p-3 space-y-2">
-                <div className="text-xs font-medium text-surface-500 uppercase tracking-wide">
+                <div className="text-xs font-medium text-surface-500">
                   Change Summary
                 </div>
                 {analysis.before && (
@@ -168,7 +170,7 @@ function CommitSummaryCard({ commit, owner, repo, onClose }) {
                 )}
                 {analysis.after && (
                   <div className="flex items-start space-x-2">
-                    <span className="text-xs text-accent-600 font-medium w-14 flex-shrink-0">Added:</span>
+                    <span className="text-xs text-success-600 font-medium w-14 flex-shrink-0">Added:</span>
                     <span className="text-sm text-surface-800 font-medium">{analysis.after}</span>
                   </div>
                 )}
@@ -178,7 +180,7 @@ function CommitSummaryCard({ commit, owner, repo, onClose }) {
             {/* File Changes (from LLM analysis) */}
             {analysis.fileChanges && analysis.fileChanges.length > 0 && (
               <div className="bg-surface-50 rounded-xl p-3 space-y-2">
-                <div className="text-xs font-medium text-surface-500 uppercase tracking-wide">
+                <div className="text-xs font-medium text-surface-500">
                   File Changes
                 </div>
                 {analysis.fileChanges.slice(0, 5).map((change, idx) => (
@@ -188,13 +190,13 @@ function CommitSummaryCard({ commit, owner, repo, onClose }) {
                     </div>
                     {change.before && (
                       <div className="flex items-start space-x-2">
-                        <span className="text-xs text-red-500 font-medium w-12 flex-shrink-0">Before:</span>
+                        <span className="text-xs text-danger-500 font-medium w-12 flex-shrink-0">Before:</span>
                         <span className="text-surface-600 text-xs">{change.before}</span>
                       </div>
                     )}
                     {change.after && (
                       <div className="flex items-start space-x-2">
-                        <span className="text-xs text-accent-500 font-medium w-12 flex-shrink-0">After:</span>
+                        <span className="text-xs text-success-500 font-medium w-12 flex-shrink-0">After:</span>
                         <span className="text-surface-700 text-xs">{change.after}</span>
                       </div>
                     )}
@@ -211,7 +213,7 @@ function CommitSummaryCard({ commit, owner, repo, onClose }) {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
                   </svg>
                   <div>
-                    <div className="text-xs font-medium text-brand-700 uppercase tracking-wide mb-1">
+                    <div className="text-xs font-medium text-brand-700 mb-1">
                       Impact
                     </div>
                     <p className="text-sm text-surface-700">{analysis.keyInsight}</p>
@@ -234,7 +236,7 @@ function CommitSummaryCard({ commit, owner, repo, onClose }) {
             {/* Files Analyzed */}
             {analysis.filesAnalyzed && analysis.filesAnalyzed.length > 0 && (
               <div>
-                <div className="text-xs font-medium text-surface-500 uppercase tracking-wide mb-2">
+                <div className="text-xs font-medium text-surface-500 mb-2">
                   Files ({analysis.filesAnalyzed.length})
                 </div>
                 <div className="space-y-1 max-h-32 overflow-y-auto">
@@ -263,8 +265,8 @@ function CommitSummaryCard({ commit, owner, repo, onClose }) {
                   {analysis.commitMeta.branch && <span>on {analysis.commitMeta.branch}</span>}
                   {analysis.commitMeta.additions !== undefined && (
                     <>
-                      <span className="text-accent-600">+{analysis.commitMeta.additions}</span>
-                      <span className="text-red-600">-{analysis.commitMeta.deletions || 0}</span>
+                      <span className="text-success-600">+{analysis.commitMeta.additions}</span>
+                      <span className="text-danger-600">-{analysis.commitMeta.deletions || 0}</span>
                     </>
                   )}
                 </div>

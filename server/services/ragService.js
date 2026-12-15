@@ -1,154 +1,77 @@
-import { exec } from 'child_process';
-import { promisify } from 'util';
-import path from 'path';
+import { createHash } from 'node:crypto';
 import { getDb } from './db.js';
-import { getEmbedding, cosineSimilarity } from './embeddingService.js';
-import { broadcast } from './sseService.js';
+import { runGit, ensureClone } from './cloneService.js';
+import { commitSha, storedKey } from './repositoryIdentity.js';
+import { cosineSimilarity, getEmbedding } from './embeddingService.js';
+import { readRecord, saveRecord } from './repositoryStore.js';
 
-const execAsync = promisify(exec);
-const REPOS_DIR = process.env.REPOS_DIR || path.join(process.cwd(), '.repos');
+const source = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|scala|cpp|[ch]|hpp|cs|swift|php|sh|sql|html|css|md)$/i;
+const excluded = /(^|\/)(?:node_modules|vendor|dist|build|coverage|\.git|secrets?|credentials?)(\/|$)|(?:^|\/)(?:\.env|id_rsa|id_ed25519|credentials)(?:[./_-]|$)|\.(?:pem|key|pfx|p12)$/i;
 
-// Supported extensions for embedding
-const SUPPORTED_EXTENSIONS = new Set([
-  '.js', '.jsx', '.ts', '.tsx', '.py', '.rb', '.java', '.go', '.rs', '.c', '.cpp', '.h', '.hpp',
-  '.cs', '.php', '.html', '.css', '.scss', '.json', '.md', '.yml', '.yaml', '.toml', '.sh'
-]);
+export async function indexCodebase(repository, revision, signal) {
+  const sha = commitSha(revision, { full: true });
+  const settings = await readRecord('settings', 'workspace');
+  if (!settings?.indexCode) return { state: 'disabled' };
+  const existing = await readRecord('index', 'status');
+  if (existing?.revision === sha) return existing;
 
-function getRepoPath(owner, repo) {
-  return path.join(REPOS_DIR, `${owner}-${repo}.git`);
-}
-
-/**
- * Split text into chunks of roughly maxChunkSize characters, trying to split on newlines
- */
-function chunkText(text, maxChunkSize = 1000) {
+  const cwd = await ensureClone(repository.owner, repository.name, repository.token, {
+    refspecs: ['+' + sha + ':refs/respro/index'], signal,
+  });
+  const files = (await runGit(['ls-tree', '-r', '--name-only', '-z', sha], { cwd, signal })).split('\0')
+    .filter(filename => filename && source.test(filename) && !excluded.test(filename));
   const chunks = [];
-  let currentChunk = '';
-  
-  const lines = text.split('\n');
-  for (const line of lines) {
-    if (currentChunk.length + line.length > maxChunkSize && currentChunk.length > 0) {
-      chunks.push(currentChunk);
-      currentChunk = '';
+  for (const filename of files.slice(0, 80)) {
+    if (signal.aborted) throw signal.reason;
+    if (chunks.length >= 250) break;
+    const object = sha + ':' + filename;
+    const size = Number((await runGit(['cat-file', '-s', object], { cwd, token: repository.token, signal })).trim());
+    if (!Number.isFinite(size) || size > 48000) continue;
+    const content = await runGit(['show', object], { cwd, token: repository.token, signal, maxBuffer: 60000 });
+    if (content.includes('\0')) continue;
+    const lines = content.split(/\r?\n/);
+    for (let first = 0; first < lines.length && chunks.length < 250; first += 30) {
+      const text = lines.slice(first, first + 30).join('\n').slice(0, 4000);
+      if (!text.trim()) continue;
+      const vector = await getEmbedding(filename + '\n' + text, signal);
+      const id = createHash('sha256').update(JSON.stringify([storedKey(), filename, first])).digest('hex');
+      chunks.push({ id, filename, value: { text, sha, start: first + 1, end: Math.min(first + 30, lines.length) }, vector });
     }
-    currentChunk += line + '\n';
   }
-  if (currentChunk.trim().length > 0) {
-    chunks.push(currentChunk);
-  }
-  return chunks;
+
+  const db = await getDb();
+  const status = { state: 'ready', revision: sha, chunks: chunks.length, scope: 'supported_source_sample', fileLimit: 80, chunkLimit: 250, updatedAt: new Date().toISOString() };
+  await db.transaction(async tx => {
+    // Share the repository row lock with the settings update that purges the index.
+    const live = await tx.run('UPDATE repositories SET active=active WHERE id=? AND active=1', storedKey());
+    const latest = await readRecord('settings', 'workspace', tx);
+    if (!latest?.indexCode || !live.changes || signal.aborted) return;
+    await tx.run('DELETE FROM file_embeddings WHERE repo_id=?', storedKey());
+    if (chunks.length) {
+      const values = chunks.map(() => '(?, ?, ?, ?, ?)').join(', ');
+      await tx.run('INSERT INTO file_embeddings (id, repo_id, filepath, content, vector_json) VALUES ' + values,
+        ...chunks.flatMap(chunk => [chunk.id, storedKey(), chunk.filename, JSON.stringify(chunk.value), JSON.stringify(chunk.vector)]));
+    }
+    await saveRecord('index', 'status', status, tx);
+  });
+  return readRecord('index', 'status');
 }
 
-/**
- * Index a repository's codebase into the vector database
- */
-export async function indexCodebase(owner, repo) {
-  const repoPath = getRepoPath(owner, repo);
-  const repoId = `${owner}/${repo}`;
+export async function searchFiles(query, signal) {
+  const settings = await readRecord('settings', 'workspace');
+  if (!settings?.indexCode) return [];
+  const terms = [...new Set(query.toLowerCase().match(/[a-z0-9]{3,}/g) || [])].slice(0, 6);
   const db = await getDb();
-  
-  try {
-    console.log(`[RAG] Starting codebase indexing for ${repoId}`);
-    broadcast(owner, repo, 'rag_indexing_status', { status: 'started', message: 'Indexing codebase...' });
-    
-    // 1. Get all files in the HEAD tree
-    const { stdout: treeOut } = await execAsync('git ls-tree -r HEAD --name-only', { cwd: repoPath });
-    const allFiles = treeOut.split('\n').filter(Boolean);
-    
-    // 2. Filter for supported source files
-    const sourceFiles = allFiles.filter(file => {
-      const ext = path.extname(file).toLowerCase();
-      return SUPPORTED_EXTENSIONS.has(ext) && !file.includes('node_modules/') && !file.includes('package-lock.json');
-    });
-    
-    console.log(`[RAG] Found ${sourceFiles.length} indexable files for ${repoId}`);
-    
-    // 3. Clear existing file embeddings for this repo
-    await db.run('DELETE FROM file_embeddings WHERE repo_id = ?', repoId);
-    
-    let processedFiles = 0;
-    
-    // 4. Process each file
-    for (const filepath of sourceFiles) {
-      try {
-        const { stdout: content } = await execAsync(`git show HEAD:"${filepath}"`, { cwd: repoPath, maxBuffer: 1024 * 1024 * 10 });
-        
-        // Skip huge files
-        if (content.length > 100000) {
-          console.log(`[RAG] Skipping large file: ${filepath}`);
-          continue;
-        }
-        
-        const chunks = chunkText(content);
-        
-        for (let i = 0; i < chunks.length; i++) {
-          const chunkContent = chunks[i];
-          const chunkId = `${repoId}:${filepath}:${i}`;
-          
-          // Contextualize the chunk for better embedding
-          const textToEmbed = `File: ${filepath}\n\n${chunkContent}`;
-          const vector = await getEmbedding(textToEmbed);
-          
-          if (vector) {
-            await db.run(
-              'INSERT INTO file_embeddings (id, repo_id, filepath, content, vector_json) VALUES (?, ?, ?, ?, ?)',
-              chunkId,
-              repoId,
-              filepath,
-              textToEmbed,
-              JSON.stringify(vector)
-            );
-          }
-        }
-        
-        processedFiles++;
-        
-        if (processedFiles % 10 === 0) {
-          broadcast(owner, repo, 'rag_indexing_status', { 
-            status: 'progress', 
-            progress: Math.round((processedFiles / sourceFiles.length) * 100),
-            message: `Indexed ${processedFiles}/${sourceFiles.length} files`
-          });
-        }
-        
-      } catch (err) {
-        console.warn(`[RAG] Failed to index ${filepath}:`, err.message);
-      }
-    }
-    
-    console.log(`[RAG] Finished indexing ${repoId}`);
-    broadcast(owner, repo, 'rag_indexing_status', { status: 'completed', message: 'Codebase fully indexed for AI.' });
-    
-  } catch (error) {
-    console.error(`[RAG] Fatal error indexing ${repoId}:`, error.message);
-    broadcast(owner, repo, 'rag_indexing_status', { status: 'error', message: 'Failed to index codebase' });
-  }
-}
-
-/**
- * Search the codebase for relevant file chunks
- */
-export async function searchFiles(owner, repo, queryText, k = 3) {
-  const db = await getDb();
-  const repoId = `${owner}/${repo}`;
-  
-  const queryVector = await getEmbedding(queryText);
-  if (!queryVector) return [];
-  
-  const rows = await db.all('SELECT filepath, content, vector_json FROM file_embeddings WHERE repo_id = ?', repoId);
-  
-  const results = [];
-  for (const row of rows) {
-    const vector = JSON.parse(row.vector_json);
-    const similarity = cosineSimilarity(queryVector, vector);
-    results.push({
-      filepath: row.filepath,
-      content: row.content,
-      similarity
-    });
-  }
-  
-  // Sort by similarity descending
-  results.sort((a, b) => b.similarity - a.similarity);
-  return results.slice(0, k);
+  if (!terms.length) return [];
+  const filters = Array(terms.length).fill('LOWER(content) LIKE ?').join(' OR ');
+  const rows = await db.all('SELECT filepath, content, vector_json FROM file_embeddings WHERE repo_id=? AND (' + filters + ') LIMIT 100',
+    storedKey(), ...terms.map(term => '%' + term + '%'));
+  if (!rows.length) return [];
+  const vector = await getEmbedding(query, signal);
+  return rows.map(row => {
+    const source = JSON.parse(row.content);
+    const text = (row.filepath + ' ' + source.text).toLowerCase();
+    const score = terms.filter(term => text.includes(term)).length + cosineSimilarity(vector, JSON.parse(row.vector_json));
+    return { ...source, filepath: row.filepath, score };
+  }).sort((a, b) => b.score - a.score).slice(0, 4);
 }

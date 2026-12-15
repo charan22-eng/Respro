@@ -1,107 +1,36 @@
-import { getDb } from './db.js';
+import { log } from './http.js';
 
-const OLLAMA_BASE_URL = process.env.OLLAMA_BASE_URL || 'http://localhost:11434';
-const EMBEDDING_MODEL = process.env.OLLAMA_EMBEDDING_MODEL || 'mxbai-embed-large'; // default good embedding model
+const endpoint = new URL('/api/embed', process.env.OLLAMA_BASE_URL || 'http://localhost:11434');
+const model = process.env.OLLAMA_EMBEDDING_MODEL;
 
-/**
- * Call Ollama to get vector embedding for text
- */
-export async function getEmbedding(text) {
+export async function getEmbedding(text, signal) {
+  if (!model) return null;
+  const deadline = AbortSignal.timeout(10000);
   try {
-    const res = await fetch(`${OLLAMA_BASE_URL}/api/embeddings`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: EMBEDDING_MODEL,
-        prompt: text
-      })
+    const response = await fetch(endpoint, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, input: text }),
+      signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
     });
-    
-    if (!res.ok) {
-      throw new Error(`Ollama embedding failed: ${res.statusText}`);
+    if (!response.ok) {
+      log('error', 'embedding_unavailable', { status: response.status });
+      return null;
     }
-    
-    const data = await res.json();
-    return data.embedding; // array of floats
-  } catch (err) {
-    console.error('[EmbeddingService] Error:', err.message);
+    const vector = (await response.json()).embeddings?.[0];
+    return Array.isArray(vector) && vector.length && vector.every(Number.isFinite) ? vector : null;
+  } catch {
     return null;
   }
 }
-
-/**
- * Cosine similarity between two vectors
- */
-export function cosineSimilarity(vecA, vecB) {
-  if (!vecA || !vecB || vecA.length !== vecB.length) return 0;
-  
-  let dotProduct = 0;
-  let normA = 0;
-  let normB = 0;
-  
-  for (let i = 0; i < vecA.length; i++) {
-    dotProduct += vecA[i] * vecB[i];
-    normA += vecA[i] * vecA[i];
-    normB += vecB[i] * vecB[i];
+export function cosineSimilarity(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return 0;
+  let numerator = 0;
+  let aNorm = 0;
+  let bNorm = 0;
+  for (let index = 0; index < a.length; index++) {
+    numerator += a[index] * b[index];
+    aNorm += a[index] ** 2;
+    bNorm += b[index] ** 2;
   }
-  
-  if (normA === 0 || normB === 0) return 0;
-  return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
-}
-
-/**
- * Save a commit embedding to the database
- */
-export async function saveCommitEmbedding(owner, repo, commitId, commitData) {
-  const db = await getDb();
-  
-  // Combine useful data into a single text block
-  const text = `Commit: ${commitId}
-Author: ${commitData.author}
-Message: ${commitData.message}
-Branch: ${commitData.branch}
-Area: ${commitData.primaryArea}
-Before: ${commitData.before}
-Added: ${commitData.added}
-Impact: ${commitData.impact}`;
-
-  const vector = await getEmbedding(text);
-  if (!vector) return;
-  
-  const repoId = `${owner}/${repo}`;
-  await db.run(
-    'INSERT OR REPLACE INTO embeddings (id, repo_id, text, vector_json) VALUES (?, ?, ?, ?)',
-    commitId,
-    repoId,
-    text,
-    JSON.stringify(vector)
-  );
-}
-
-/**
- * Find top K most relevant commits for a query
- */
-export async function searchCommits(owner, repo, queryText, k = 5) {
-  const db = await getDb();
-  const repoId = `${owner}/${repo}`;
-  
-  const queryVector = await getEmbedding(queryText);
-  if (!queryVector) return [];
-  
-  const rows = await db.all('SELECT id, text, vector_json FROM embeddings WHERE repo_id = ?', repoId);
-  
-  const results = [];
-  for (const row of rows) {
-    const vector = JSON.parse(row.vector_json);
-    const similarity = cosineSimilarity(queryVector, vector);
-    results.push({
-      commitId: row.id,
-      text: row.text,
-      similarity
-    });
-  }
-  
-  // Sort by similarity descending
-  results.sort((a, b) => b.similarity - a.similarity);
-  return results.slice(0, k);
+  return aNorm && bNorm ? numerator / Math.sqrt(aNorm * bNorm) : 0;
 }

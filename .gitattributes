@@ -1,0 +1,3 @@
+# Keep historical workspace data and development screenshots out of source archives.
+/server/playbooks export-ignore
+/server/utils/*.png export-ignore

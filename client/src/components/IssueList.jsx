@@ -11,7 +11,7 @@ function IssueList({ issues }) {
   };
 
   return (
-    <div className="premium-card p-6">
+    <div className="premium-card min-w-0 p-4 sm:p-5">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-semibold text-surface-900">Open Issues</h3>
         <span className="text-sm text-surface-500">{issues.length} open</span>
@@ -39,10 +39,10 @@ function IssueList({ issues }) {
       ) : (
         <div className="space-y-3">
           {issues.slice(0, 5).map((issue) => (
-            <div key={issue.number} className="p-3 rounded-xl bg-surface-50 hover:bg-surface-100 transition-all duration-200">
+            <div key={issue.number} className="p-3 rounded-xl bg-surface-50 hover:bg-surface-100 transition-colors">
               <div className="flex items-start space-x-3">
                 <svg
-                  className="w-4 h-4 text-yellow-500 flex-shrink-0 mt-0.5"
+                  className="w-4 h-4 text-warning-500 flex-shrink-0 mt-0.5"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -61,21 +61,18 @@ function IssueList({ issues }) {
                   <div className="mt-1 text-sm text-surface-500">
                     #{issue.number} opened {formatDate(issue.createdAt)} by {issue.author}
                   </div>
-                  {issue.labels.length > 0 && (
+                  {issue.labels?.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1">
-                      {issue.labels.slice(0, 3).map((label) => (
-                        <span
-                          key={label.name}
-                          className="px-2 py-0.5 text-xs rounded-full"
-                          style={{
-                            backgroundColor: `#${label.color}20`,
-                            color: `#${label.color}`,
-                            border: `1px solid #${label.color}40`
-                          }}
-                        >
-                          {label.name}
-                        </span>
-                      ))}
+                      {issue.labels.slice(0, 3).map(label => {
+                        const name = typeof label === 'string' ? label : label.name;
+                        const color = /^[a-f\d]{6}$/i.test(label.color) ? '#' + label.color : 'var(--surface-400)';
+                        return (
+                          <span key={name} className="chip break-words">
+                            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                            {name}
+                          </span>
+                        );
+                      })}
                       {issue.labels.length > 3 && (
                         <span className="px-2 py-0.5 text-xs text-surface-500">
                           +{issue.labels.length - 3}

@@ -1,148 +1,44 @@
-/**
- * Playbook Routes
- * API endpoints for reading playbook data and background analysis
- */
 
 import express from 'express';
+import { asyncRoute } from '../services/http.js';
+import { budget } from '../services/limits.js';
+import { enqueue, repositoryJobs } from '../services/jobQueue.js';
 import { getProjectPlaybook, getAllContributorPlaybooks } from '../services/playbookService.js';
-import { 
-  getCommitsAnalysisStatus, 
-  queueRepoForAnalysis, 
-  getAnalysisQueueStatus,
-  isRepoBeingAnalyzed
-} from '../services/backgroundAnalyzerService.js';
+import { repoAccess } from '../services/repositoryAccess.js';
+import { commitSha } from '../services/repositoryIdentity.js';
 
 const router = express.Router();
+const root = '/playbook/:owner/:repo';
 
-/**
- * GET /api/playbook/:owner/:repo
- * Returns the full project playbook + all contributor playbooks
- * Note: No caching here - playbook files are the source of truth
- * and update in real-time via webhooks
- */
-router.get('/playbook/:owner/:repo', async (req, res, next) => {
-  try {
-    const { owner, repo } = req.params;
+router.get(root, repoAccess(), asyncRoute(async (req, res) => {
+  const { owner, name } = req.repository;
+  const [project, contributors] = await Promise.all([getProjectPlaybook(owner, name), getAllContributorPlaybooks(owner, name)]);
+  res.json({ project, contributors });
+}));
 
-    const project = await getProjectPlaybook(owner, repo);
-    if (!project) {
-      return res.json({ project: null, contributors: {} });
-    }
+router.get(root + '/commit/:sha', repoAccess(), asyncRoute(async (req, res) => {
+  const { owner, name } = req.repository;
+  const sha = commitSha(req.params.sha);
+  const project = await getProjectPlaybook(owner, name);
+  const found = project?.commits.filter(commit => commit.commitId?.startsWith(sha) && commit.analyzedAt) || [];
+  const commit = found.length === 1 ? { ...found[0], sha: found[0].commitId } : null;
+  res.json({ found: Boolean(commit), commit });
+}));
 
-    const contributors = await getAllContributorPlaybooks(owner, repo);
+router.get(root + '/commits/status', repoAccess(), asyncRoute(async (req, res) => {
+  const { key, owner, name } = req.repository;
+  const [project, jobs] = await Promise.all([getProjectPlaybook(owner, name), repositoryJobs(key)]);
+  const commits = (project?.commits || []).map(commit => ({ sha: commit.commitId, shortId: commit.shortId, analyzed: Boolean(commit.analyzedAt) }));
+  const analyzedCommits = commits.filter(commit => commit.analyzed).map(commit => ({ ...commit, hasAnalysis: true }));
+  res.json({
+    total: commits.length, pending: commits.length - analyzedCommits.length, analyzed: analyzedCommits.length,
+    commits, analyzedCommits, isProcessing: jobs.some(job => ['analysis', 'repository-analysis'].includes(job.kind) && ['queued', 'retry', 'running'].includes(job.status)),
+  });
+}));
 
-    res.json({ project, contributors });
-  } catch (error) {
-    console.error('Error fetching playbook:', error.message);
-    next(error);
-  }
-});
-
-/**
- * GET /api/playbook/:owner/:repo/commit/:sha
- * Returns commit summary from playbook if available
- * This avoids unnecessary LLM calls when summary already exists
- */
-router.get('/playbook/:owner/:repo/commit/:sha', async (req, res, next) => {
-  try {
-    const { owner, repo, sha } = req.params;
-
-    const project = await getProjectPlaybook(owner, repo);
-    if (!project) {
-      return res.json({ found: false, commit: null });
-    }
-
-    // Find commit in playbook (check both full SHA and short SHA)
-    const commit = project.commits.find(c => 
-      c.commitId === sha || 
-      c.commitId?.startsWith(sha) || 
-      c.shortId === sha.substring(0, 7)
-    );
-
-    if (!commit) {
-      return res.json({ found: false, commit: null });
-    }
-
-    res.json({ 
-      found: true, 
-      commit: {
-        sha: commit.commitId,
-        shortId: commit.shortId,
-        author: commit.author,
-        timestamp: commit.timestamp,
-        branch: commit.branch,
-        eventType: commit.eventType,
-        filesChanged: commit.filesChanged,
-        primaryArea: commit.primaryArea,
-        before: commit.before,
-        added: commit.added,
-        impact: commit.impact,
-        keywords: commit.keywords
-      }
-    });
-  } catch (error) {
-    console.error('Error fetching commit from playbook:', error.message);
-    next(error);
-  }
-});
-
-/**
- * GET /api/playbook/:owner/:repo/commits/status
- * Returns which commits have been analyzed (for UI indicators)
- */
-router.get('/playbook/:owner/:repo/commits/status', async (req, res, next) => {
-  try {
-    const { owner, repo } = req.params;
-
-    const status = await getCommitsAnalysisStatus(owner, repo);
-    const isProcessing = isRepoBeingAnalyzed(owner, repo);
-
-    res.json({ 
-      ...status,
-      isProcessing,
-      // Legacy field for backwards compatibility
-      analyzedCommits: status.commits.filter(c => c.analyzed).map(c => ({
-        sha: c.sha,
-        shortId: c.shortId,
-        hasAnalysis: true
-      }))
-    });
-  } catch (error) {
-    console.error('Error fetching commit status:', error.message);
-    next(error);
-  }
-});
-
-/**
- * POST /api/playbook/:owner/:repo/analyze
- * Queue background analysis for unanalyzed commits
- */
-router.post('/playbook/:owner/:repo/analyze', async (req, res, next) => {
-  try {
-    const { owner, repo } = req.params;
-    const token = process.env.GITHUB_TOKEN;
-
-    const result = queueRepoForAnalysis(owner, repo, token);
-    
-    res.json(result);
-  } catch (error) {
-    console.error('Error starting background analysis:', error.message);
-    next(error);
-  }
-});
-
-/**
- * GET /api/playbook/analysis/queue
- * Returns the current analysis queue status
- */
-router.get('/playbook/analysis/queue', async (req, res, next) => {
-  try {
-    const status = getAnalysisQueueStatus();
-    res.json(status);
-  } catch (error) {
-    console.error('Error fetching queue status:', error.message);
-    next(error);
-  }
-});
+router.post(root + '/analyze', budget('analyze-playbook', 3), repoAccess('member'), asyncRoute(async (req, res) => {
+  const id = await enqueue(req.repository.key, 'repository-analysis', String(Math.floor(Date.now() / 600000)));
+  res.status(202).json({ jobId: id, status: 'queued' });
+}));
 
 export default router;

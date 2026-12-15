@@ -1,218 +1,147 @@
 import { useState } from 'react';
 import PropTypes from 'prop-types';
+import logo from '../../favicon.svg';
+import pine from '../assets/branch-pine.webp';
+import GitHubIcon from '../components/GitHubIcon';
 import RepoInput from '../components/RepoInput';
 import RepoSelector from '../components/RepoSelector';
+import { githubLoginUrl } from '../utils/api';
 
-const features = [
+const revisions = [
   {
-    id: 'health',
-    title: 'Health Analysis',
-    description: 'Get comprehensive health scores and grades across documentation, testing, code quality, and more.',
-    icon: (
-      <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24">
-        <path stroke="#10b981" strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-      </svg>
-    ),
-    iconBg: '#ecfdf5',
+    sha: 'c8a2f10', branch: 'main', author: 'Alex Lee', message: 'Keep the last snapshot during sync retries',
+    detail: 'The overview stays readable while GitHub is busy. The sync worker now keeps the last successful snapshot until fresh data arrives.',
+    files: ['src/sync/retry.ts', 'src/views/Overview.tsx'],
   },
   {
-    id: 'insights',
-    title: 'AI-Powered Insights',
-    description: 'Intelligent analysis of commits, blockers, and project trajectory using advanced AI models.',
-    icon: (
-      <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24">
-        <path stroke="#3b82f6" strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-      </svg>
-    ),
-    iconBg: '#eff6ff',
+    sha: 'b571de4', branch: 'fix/reviews', author: 'Jordan Lee', message: 'Fix time to first review',
+    detail: 'Editing a review used to restart the clock. The report now uses the first submitted review and excludes drafts.',
+    files: ['src/metrics/reviews.ts', 'tests/reviews.test.ts'],
   },
   {
-    id: 'collision',
-    title: 'Collision Detection',
-    description: 'Identify overlapping work between team members and prevent merge conflicts early.',
-    icon: (
-      <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24">
-        <path stroke="#f59e0b" strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 10V3L4 14h7v7l9-11h-7z" />
-      </svg>
-    ),
-    iconBg: '#fffbeb',
-  },
-  {
-    id: 'playbook',
-    title: 'Project Playbook',
-    description: 'Track every commit with AI-generated summaries showing before, after, and impact.',
-    icon: (
-      <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24">
-        <path stroke="#a855f7" strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-      </svg>
-    ),
-    iconBg: '#faf5ff',
-  },
-  {
-    id: 'git-graph',
-    title: 'Visual Git Graph',
-    description: 'Interactive commit visualization with branch history similar to VS Code Git Graph.',
-    icon: (
-      <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24">
-        <circle cx="6" cy="6" r="2" stroke="#06b6d4" strokeWidth={1.5} />
-        <circle cx="18" cy="6" r="2" stroke="#06b6d4" strokeWidth={1.5} />
-        <circle cx="6" cy="18" r="2" stroke="#06b6d4" strokeWidth={1.5} />
-        <circle cx="18" cy="18" r="2" stroke="#06b6d4" strokeWidth={1.5} />
-        <path stroke="#06b6d4" strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M6 8v2c0 2 2 4 6 4s6-2 6-4V8M6 16v-2M18 16v-2" />
-      </svg>
-    ),
-    iconBg: '#ecfeff',
-  },
-  {
-    id: 'kanban',
-    title: 'Task Management',
-    description: 'Built-in Kanban board with deadlines, priorities, and contributor assignments.',
-    icon: (
-      <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24">
-        <path stroke="#f43f5e" strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-      </svg>
-    ),
-    iconBg: '#fff1f2',
+    sha: '72dca1f', branch: 'docs/setup', author: 'Sam Rivera', message: 'Document the local database setup',
+    detail: 'The setup guide now includes the database migration command and a check that confirms the worker has started.',
+    files: ['README.md'],
   },
 ];
 
-function LandingPage({ user, onSubmit, isLoading }) {
-  const [useManualInput, setUseManualInput] = useState(false);
-
+function SampleRepository() {
+  const [selected, setSelected] = useState(revisions[0]);
   return (
-    <div className="min-h-screen">
-      {/* Hero Section */}
-      <div className="relative overflow-hidden">
-        {/* Background decoration - pointer-events-none to prevent click blocking */}
-        <div className="absolute inset-0 bg-animated-gradient opacity-50 pointer-events-none" />
-        <div className="absolute top-0 right-0 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl transform translate-x-1/2 -translate-y-1/2 pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl transform -translate-x-1/2 translate-y-1/2 pointer-events-none" />
-
-        <div className="relative max-w-6xl mx-auto px-6 py-16 md:py-24">
-          <div className="text-center mb-12">
-            {/* Logo */}
-            <div className="flex justify-center mb-6">
-              <img 
-                src="/respro-logo.jpeg" 
-                alt="respro Logo" 
-                className="w-24 h-24 md:w-32 md:h-32 rounded-2xl shadow-xl"
-              />
-            </div>
-
-            {/* Headline */}
-            <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold mb-6 tracking-tight" style={{ color: '#0f172a' }}>
-              Meet <span className="gradient-text">respro</span>
-            </h1>
-            <p className="text-xl md:text-2xl font-medium mb-2" style={{ color: '#334155' }}>
-              The brain behind your branches
-            </p>
-
-            {/* Subheadline */}
-            <p className="text-lg md:text-xl max-w-2xl mx-auto mb-10 leading-relaxed" style={{ color: '#475569' }}>
-              {user
-                ? 'Select a repository from your GitHub account or enter any public repo URL to get started.'
-                : 'Get intelligent health summaries, activity insights, and blocker detection for any GitHub repository.'}
-            </p>
-
-            {/* Input Section */}
-            <div className="max-w-xl mx-auto">
-              {user && !useManualInput ? (
-                <RepoSelector
-                  onSubmit={onSubmit}
-                  isLoading={isLoading}
-                  onSwitchToManual={() => setUseManualInput(true)}
-                />
-              ) : (
-                <div>
-                  <RepoInput onSubmit={onSubmit} isLoading={isLoading} />
-                  {user && (
-                    <button
-                      onClick={() => setUseManualInput(false)}
-                      className="mt-4 text-sm hover:text-slate-700 transition-colors underline underline-offset-4"
-                      style={{ color: '#64748b' }}
-                    >
-                      or select from your repositories
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
+    <section id="example" aria-label="Example repository" className="landing-wrap scroll-mt-4 border-t border-surface-300 pb-16 pt-7">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <GitHubIcon className="h-5 w-5" />
+          <h2 className="text-lg tracking-tight">studio <span className="text-surface-400">/</span> <strong className="font-semibold">atlas</strong></h2>
+        </div>
+        <span className="font-mono text-xs text-surface-600">Example repository</span>
+      </div>
+      <div className="grid items-start gap-6 lg:grid-cols-[1.25fr_1fr] lg:gap-12">
+        <div>
+          <h3 className="sr-only">Latest commits</h3>
+          <ol className="divide-y divide-surface-200 border-y border-surface-200">
+            {revisions.map(revision => (
+              <li key={revision.sha}>
+                <button type="button" aria-pressed={selected === revision} aria-controls="revision-detail"
+                  onClick={() => setSelected(revision)}
+                  className="group flex min-h-14 w-full items-center gap-3 px-2 py-3 text-left text-sm hover:bg-surface-100 aria-pressed:bg-brand-50">
+                  <span aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-full border-2 border-surface-400 group-aria-pressed:border-brand-600 group-aria-pressed:bg-brand-600" />
+                  <span className="min-w-0 flex-1 font-medium">{revision.message}</span>
+                  <code className="text-xs text-surface-600 group-aria-pressed:text-brand-700">{revision.sha}</code>
+                  <span aria-hidden="true" className="pr-1 text-lg text-surface-500 group-aria-pressed:text-brand-700">→</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div id="revision-detail" aria-live="polite" className="min-w-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-display text-[1.65rem] font-medium leading-tight tracking-tight">Commit summary</h3>
+            <code className="text-xs text-brand-700">{selected.branch} · {selected.sha}</code>
           </div>
+          <p className="mt-2 max-w-prose text-[15px] leading-6 text-surface-700">{selected.detail}</p>
+          <p className="mt-3 text-xs text-surface-600">{selected.author} changed {selected.files.length === 1 ? '1 file' : selected.files.length + ' files'}</p>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {selected.files.map(file => <li key={file} className="chip font-mono font-normal">{file}</li>)}
+          </ul>
         </div>
       </div>
-
-      {/* Features Section */}
-      <div className="max-w-6xl mx-auto px-6 py-16">
-        <div className="text-center mb-12">
-          <h2 className="text-2xl md:text-3xl font-bold mb-4" style={{ color: '#0f172a' }}>
-            Everything you need to monitor repository health
-          </h2>
-          <p className="max-w-2xl mx-auto" style={{ color: '#475569' }}>
-            Comprehensive tools for tracking activity, detecting issues, and improving team collaboration.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {features.map((feature, index) => (
-            <div
-              key={feature.id}
-              className="premium-card p-6 group animate-slide-up"
-              style={{ animationDelay: `${index * 100}ms` }}
-            >
-              <div 
-                className="feature-icon mb-4 w-12 h-12 rounded-xl flex items-center justify-center"
-                style={{ backgroundColor: feature.iconBg }}
-              >
-                {feature.icon}
-              </div>
-              <h3 className="text-lg font-semibold mb-2 group-hover:text-blue-600 transition-colors" style={{ color: '#0f172a' }}>
-                {feature.title}
-              </h3>
-              <p className="text-sm leading-relaxed" style={{ color: '#475569' }}>
-                {feature.description}
-              </p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* CTA Section */}
-      {!user && (
-        <div className="max-w-6xl mx-auto px-6 py-16">
-          <div className="premium-card p-8 md:p-12 text-center relative overflow-hidden">
-            {/* Background decoration */}
-            <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/5 rounded-full blur-3xl" />
-            <div className="absolute bottom-0 left-0 w-64 h-64 bg-emerald-500/5 rounded-full blur-3xl" />
-            
-            <div className="relative">
-              <h2 className="text-2xl md:text-3xl font-bold mb-4" style={{ color: '#0f172a' }}>
-                Get more with GitHub authentication
-              </h2>
-              <p className="max-w-xl mx-auto mb-8" style={{ color: '#475569' }}>
-                Sign in to access private repositories, create webhooks for real-time updates, 
-                and use the Kanban board for task management.
-              </p>
-              <a
-                href="/api/auth/github"
-                className="btn-primary inline-flex"
-              >
-                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                  <path fillRule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" clipRule="evenodd" />
-                </svg>
-                Sign in with GitHub
-              </a>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+    </section>
   );
 }
 
+export function LandingHeader({ user, themeControl, showExample = false }) {
+  return (
+    <header>
+      <div className="landing-wrap flex min-h-[4.75rem] items-center justify-between gap-2 border-b border-surface-200 sm:min-h-[5.25rem]">
+        <div className="wordmark">
+          <img src={logo} alt="" className="h-8 w-8" />
+          <span>respro</span>
+        </div>
+        <div className="flex min-w-0 items-center gap-1 sm:gap-5">
+          {showExample && <a href="#example" className="hidden text-sm text-surface-700 hover:underline sm:inline">Explore example</a>}
+          {themeControl}
+          {user ? <span className="truncate text-sm font-medium text-surface-700">@{user.login}</span> : (
+            <a href={githubLoginUrl()} className="btn-secondary" aria-label="Sign in with GitHub">
+              <GitHubIcon className="h-4 w-4 shrink-0" />
+              <span className="hidden min-[400px]:inline">Sign in with GitHub</span>
+              <span className="min-[400px]:hidden">Sign in</span>
+            </a>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function LandingPage({ user, onSubmit, isLoading, installUrl, accountError, themeControl }) {
+  const [useManualInput, setUseManualInput] = useState(false);
+  const showRepos = user && !useManualInput;
+  return (
+    <>
+      <LandingHeader user={user} themeControl={themeControl} showExample />
+      <main id="main-content" tabIndex={-1}>
+        {accountError && <p role="alert" className="landing-wrap mt-4 rounded-lg bg-danger-50 p-3 text-sm text-danger-800">{accountError}</p>}
+        <div className="landing-wrap grid items-center gap-8 py-10 sm:py-14 lg:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)] lg:gap-5 lg:py-[clamp(3rem,5vw,5.5rem)]">
+          <div className="min-w-0">
+            <h1 className="landing-headline">
+              {showRepos ? <>Pick a <em>repository.</em></> : <>What changed<br /><em>in your repo?</em></>}
+            </h1>
+            <p className="mt-5 max-w-[28rem] text-base leading-relaxed text-surface-600 lg:text-[1.1rem]">
+              Follow commits, spot pull requests that need review, and inspect changes on GitHub.
+            </p>
+            <section aria-labelledby="connect-heading" className="mt-7 max-w-[34rem]">
+              <h2 id="connect-heading" className="sr-only">Connect a repository</h2>
+              {showRepos ? (
+                <RepoSelector onSubmit={onSubmit} isLoading={isLoading} onSwitchToManual={() => setUseManualInput(true)} />
+              ) : (
+                <>
+                  <RepoInput onSubmit={onSubmit} isLoading={isLoading} inline />
+                  {user && <button type="button" className="btn-ghost mt-2 px-0 text-brand-800" onClick={() => setUseManualInput(false)}>Choose from your repositories</button>}
+                </>
+              )}
+            </section>
+            <p className="mt-4 max-w-[32rem] text-[13px] leading-5 text-surface-600">
+              {user && installUrl ? <><a className="font-medium text-brand-800 underline underline-offset-4" href={installUrl}>Install the GitHub App</a> to open private repositories.</>
+                : !user ? <>Public repos open directly. <a href={githubLoginUrl()} className="font-medium text-brand-800 underline underline-offset-4">Sign in for private repos.</a></> : 'Choose a repository you have access to on GitHub.'}
+            </p>
+          </div>
+          <img src={pine} alt="" width="1536" height="1024" fetchpriority="high" className="landing-art mx-auto w-full max-w-[38rem] lg:max-w-none" />
+        </div>
+        <SampleRepository />
+      </main>
+    </>
+  );
+}
+
+LandingHeader.propTypes = { user: PropTypes.object, themeControl: PropTypes.node, showExample: PropTypes.bool };
 LandingPage.propTypes = {
   user: PropTypes.object,
   onSubmit: PropTypes.func.isRequired,
   isLoading: PropTypes.bool,
+  installUrl: PropTypes.string,
+  accountError: PropTypes.string,
+  themeControl: PropTypes.node,
 };
 
 export default LandingPage;

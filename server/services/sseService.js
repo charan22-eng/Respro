@@ -1,87 +1,72 @@
-/**
- * SSE Service
- * Manages Server-Sent Events connections for real-time updates
- */
+import { getDb } from './db.js';
+import { log } from './http.js';
+import { storedKey } from './repositoryIdentity.js';
 
-// Store active SSE connections by repo key
-const connections = new Map();
+const subscribers = new Map();
 
-/**
- * Get repo key from owner/repo
- */
-function getRepoKey(owner, repo) {
-  return `${owner.toLowerCase()}/${repo.toLowerCase()}`;
+export async function broadcast(_owner, _repo, eventType, data, db) {
+  db ??= await getDb();
+  await db.run(
+    'INSERT INTO repository_events (repository_id, event_type, data, created_at) VALUES (?, ?, ?, ?)',
+    storedKey(), eventType, JSON.stringify(data), Date.now(),
+  );
 }
 
-/**
- * Add a new SSE connection for a repo
- */
-export function addConnection(owner, repo, res) {
-  const key = getRepoKey(owner, repo);
-  if (!connections.has(key)) {
-    connections.set(key, new Set());
-  }
-  connections.get(key).add(res);
-  console.log(`SSE: Client connected to ${key} (${connections.get(key).size} total)`);
+export async function eventCursor(db) {
+  db ??= await getDb();
+  const row = await db.get('SELECT MAX(sequence) AS cursor FROM repository_events WHERE repository_id = ?', storedKey());
+  return String(row?.cursor || 0);
 }
 
-/**
- * Remove an SSE connection
- */
-export function removeConnection(owner, repo, res) {
-  const key = getRepoKey(owner, repo);
-  const clients = connections.get(key);
-  if (clients) {
-    clients.delete(res);
-    if (clients.size === 0) {
-      connections.delete(key);
-    }
-    console.log(`SSE: Client disconnected from ${key}`);
-  }
-}
+export async function streamRepositoryEvents(req, res) {
+  const key = storedKey();
+  const subject = String(req.session?.user?.id || req.ip);
+  const connections = subscribers.get(subject) || 0;
+  if (connections >= 4) return res.status(429).json({ code: 'STREAM_LIMIT', error: 'Close a repository tab before opening another live connection.' });
+  let cursor = String(req.get('last-event-id') || req.query.after || '');
+  if (!/^\d{1,18}$/.test(cursor)) cursor = await eventCursor();
 
-/**
- * Broadcast an event to all connected clients for a repo
- */
-export function broadcast(owner, repo, eventType, data) {
-  const key = getRepoKey(owner, repo);
-  const clients = connections.get(key);
-  if (!clients || clients.size === 0) return;
-
-  const message = `event: ${eventType}\ndata: ${JSON.stringify(data)}\n\n`;
-  
-  for (const res of clients) {
+  const db = await getDb();
+  subscribers.set(subject, connections + 1);
+  res.set({
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'private, no-cache, no-transform',
+    'X-Accel-Buffering': 'no',
+  });
+  res.flushHeaders();
+  res.write('event: connected\ndata: {}\n\n');
+  let closed = false;
+  let timer;
+  const expires = setTimeout(() => res.end(), 60000);
+  res.on('close', () => {
+    closed = true;
+    clearTimeout(expires);
+    clearTimeout(timer);
+    const count = subscribers.get(subject) || 1;
+    if (count <= 1) subscribers.delete(subject);
+    else subscribers.set(subject, count - 1);
+  });
+  const poll = async () => {
     try {
-      res.write(message);
-    } catch (err) {
-      console.error('SSE write error:', err.message);
-      clients.delete(res);
+      const rows = await db.all(
+        'SELECT sequence, event_type, data FROM repository_events WHERE repository_id = ? AND sequence > ? ORDER BY sequence LIMIT 100',
+        key, cursor,
+      );
+      for (const row of rows) {
+        if (closed) return;
+        cursor = String(row.sequence);
+        if (req.repository.role === 'viewer' && !['repository_synced', 'summary', 'job_status'].includes(row.event_type)) continue;
+        if (req.repository.role === 'viewer' && row.event_type === 'job_status' && !['sync', 'summary'].includes(JSON.parse(row.data).kind)) continue;
+        if (!res.write('id: ' + cursor + '\nevent: ' + row.event_type + '\ndata: ' + row.data + '\n\n')) {
+          res.end();
+          return;
+        }
+      }
+      if (!closed) timer = setTimeout(poll, rows.length === 100 ? 0 : 2000);
+    } catch {
+      log('error', 'event_stream_failed', { requestId: req.id });
+      res.end();
     }
-  }
-  console.log(`SSE: Broadcast ${eventType} to ${clients.size} clients on ${key}`);
+  };
+  await poll();
 }
-
-/**
- * Get connection count for a repo
- */
-export function getConnectionCount(owner, repo) {
-  const key = getRepoKey(owner, repo);
-  return connections.get(key)?.size || 0;
-}
-
-/**
- * Get all active repos (repos with at least one SSE connection)
- * Used by polling service to know which repos to check
- */
-export function getActiveRepos() {
-  const repos = [];
-  for (const key of connections.keys()) {
-    const [owner, repo] = key.split('/');
-    if (owner && repo) {
-      repos.push({ owner, repo });
-    }
-  }
-  return repos;
-}
-
-export default { addConnection, removeConnection, broadcast, getConnectionCount, getActiveRepos };

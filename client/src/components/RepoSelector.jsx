@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { getAuthRepos, createWebhook } from '../utils/api';
+import { getAuthRepos } from '../utils/api';
 
 /**
  * RepoSelector Component
@@ -11,44 +11,56 @@ function RepoSelector({ onSubmit, isLoading, onSwitchToManual }) {
   const [search, setSearch] = useState('');
   const [loadingRepos, setLoadingRepos] = useState(true);
   const [error, setError] = useState(null);
+  const [nextPage, setNextPage] = useState(null);
 
   useEffect(() => {
+    let active = true;
     async function fetchRepos() {
       try {
         const data = await getAuthRepos();
-        setRepos(data);
+        if (active) {
+          setRepos(data.repositories);
+          setNextPage(data.nextPage);
+        }
       } catch (err) {
-        setError(err.message);
+        if (active) setError(err.message);
       } finally {
-        setLoadingRepos(false);
+        if (active) setLoadingRepos(false);
       }
     }
     fetchRepos();
+    return () => { active = false; };
   }, []);
 
   const filtered = search
     ? repos.filter(r => r.fullName.toLowerCase().includes(search.toLowerCase()))
     : repos;
 
-  const handleSelect = (repo) => {
-    onSubmit(repo.fullName);
-    // Auto-create webhook in background (non-blocking)
-    createWebhook(repo.owner, repo.name).catch(err =>
-      console.warn('Auto-webhook creation failed (non-critical):', err.message)
-    );
+  const loadMore = async () => {
+    setLoadingRepos(true);
+    setError(null);
+    try {
+      const data = await getAuthRepos(nextPage);
+      setRepos(previous => [...new Map([...previous, ...data.repositories].map(item => [item.id, item])).values()]);
+      setNextPage(data.nextPage);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoadingRepos(false);
+    }
   };
 
   const langColors = {
-    JavaScript: 'bg-yellow-400',
-    TypeScript: 'bg-blue-500',
-    Python: 'bg-accent-500',
-    Java: 'bg-red-500',
-    Go: 'bg-cyan-500',
-    Rust: 'bg-orange-500',
+    JavaScript: 'bg-warning-400',
+    TypeScript: 'bg-brand-500',
+    Python: 'bg-success-500',
+    Java: 'bg-danger-500',
+    Go: 'bg-info-500',
+    Rust: 'bg-warning-500',
     C: 'bg-surface-500',
-    'C++': 'bg-pink-500',
-    Ruby: 'bg-red-600',
-    PHP: 'bg-indigo-400',
+    'C++': 'bg-danger-500',
+    Ruby: 'bg-danger-600',
+    PHP: 'bg-plum-400',
   };
 
   return (
@@ -66,20 +78,21 @@ function RepoSelector({ onSubmit, isLoading, onSwitchToManual }) {
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search your repositories..."
           className="input-primary pl-10"
-          autoFocus
+          aria-label="Search your repositories"
+          autoComplete="off"
         />
       </div>
 
       {/* Repo list */}
-      <div className="premium-card max-h-80 overflow-y-auto">
+      <div className="max-h-60 overflow-y-auto rounded-xl border border-surface-200" aria-busy={loadingRepos}>
         {loadingRepos && (
-          <div className="px-4 py-8 text-center text-surface-400 text-sm">
+          <div role="status" className="px-4 py-8 text-center text-surface-500 text-sm">
             Loading your repositories...
           </div>
         )}
 
         {error && (
-          <div className="px-4 py-4 text-center text-red-600 text-sm">
+          <div role="alert" className="px-4 py-4 text-center text-danger-700 text-sm">
             {error}
           </div>
         )}
@@ -90,13 +103,13 @@ function RepoSelector({ onSubmit, isLoading, onSwitchToManual }) {
           </div>
         )}
 
-        {!loadingRepos && !error && filtered.map((repo) => (
+        {filtered.map((repo) => (
           <button
             key={repo.fullName}
-            onClick={() => handleSelect(repo)}
+            onClick={() => onSubmit(repo.fullName)}
             disabled={isLoading}
             className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-surface-50
-                       border-b border-surface-50 last:border-b-0 transition-all duration-200 disabled:opacity-50"
+                       border-b border-surface-50 last:border-b-0 transition-colors disabled:opacity-50"
           >
             <div className="flex-1 min-w-0">
               <div className="flex items-center space-x-2">
@@ -111,9 +124,9 @@ function RepoSelector({ onSubmit, isLoading, onSwitchToManual }) {
                 <p className="text-xs text-surface-500 truncate mt-0.5">{repo.description}</p>
               )}
             </div>
-            <div className="flex items-center space-x-3 ml-3 flex-shrink-0">
+            <div className="flex items-center gap-2 ml-2 shrink-0">
               {repo.language && (
-                <div className="flex items-center space-x-1">
+                <div className="hidden items-center gap-1 sm:flex">
                   <span className={`w-2 h-2 rounded-full ${langColors[repo.language] || 'bg-surface-400'}`} />
                   <span className="text-xs text-surface-500">{repo.language}</span>
                 </div>
@@ -125,14 +138,19 @@ function RepoSelector({ onSubmit, isLoading, onSwitchToManual }) {
           </button>
         ))}
       </div>
+      {nextPage && (
+        <button type="button" onClick={loadMore} className="btn-secondary mt-3" disabled={loadingRepos}>
+          Load more repositories
+        </button>
+      )}
 
       {/* Manual fallback */}
       {onSwitchToManual && (
         <button
           onClick={onSwitchToManual}
-          className="mt-3 text-sm text-surface-500 hover:text-brand-600 transition-colors"
+          className="mt-3 rounded text-sm font-semibold text-brand-700 underline underline-offset-4 hover:text-brand-800"
         >
-          or enter a repo URL manually
+          Enter a public repository manually
         </button>
       )}
     </div>

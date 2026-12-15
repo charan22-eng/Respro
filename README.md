@@ -1,183 +1,43 @@
+
 # respro
 
-**The brain behind your branches** - A GitHub repository health dashboard with AI-powered insights, collision detection, and task management.
+respro gives GitHub teams a workspace for repository activity, pull request review, merge forecasts, delivery metrics, AI-assisted investigation, and PR-linked tasks.
 
-## Features
+- **Overview and activity** show a dated GitHub snapshot, default-branch commit history, a project playbook, and an optional AI summary.
+- **Collaboration** shows conflicts reproduced by a bounded Git merge test and file overlap among observed pull requests.
+- **Team operations** brings together review triage, 30-day observed delivery metrics, CSV export, Slack digest previews, issue creation, GitHub Projects, integration settings, audit events, and background job history.
+- **Tasks and chat** are available to authorized GitHub collaborators. Tasks use versioned writes and UTC deadlines. Chat draws from server-side repository context and can cite opt-in source excerpts at exact commits.
 
-### Core Analytics
-- **Repository Health Overview**: Comprehensive health scores across 6+ categories (documentation, testing, security, etc.)
-- **Activity Heatmap**: Visualize commit activity patterns over time
-- **Branch Analysis**: Track all branches with stale branch detection
-- **Pull Request Tracking**: Monitor open PRs and their status
-- **Issue Overview**: Track open issues with labels and priorities
-- **Contributor Activity**: See who's been active and their contributions
+## Local development
 
-### AI-Powered Features
-- **Intelligent Health Summaries**: AI-generated repository health analysis
-- **Commit Analysis (Playbook)**: Every commit gets an AI-powered before/after/impact summary
-- **Chat Assistant**: Ask respro AI questions about your repository
-- **Blocker Detection**: Automatic detection of development blockers
+Install Node.js 24 or newer, npm, and Git 2.38 or newer. Ollama is optional for GitHub data and tasks. Copy [.env.example](.env.example) to server/.env if you want to configure credentials, a persistent session secret, or model settings.
 
-### Collaboration Tools
-- **Collision Detection**: Identify overlapping work between team members before merge conflicts happen
-- **Contributor Heatmaps**: Visualize who's working on what parts of the codebase
-- **Work Overlap Warnings**: Get alerts when multiple contributors modify the same files
+~~~bash
+npm ci --prefix server
+npm ci --prefix client
+npm run dev --prefix server
+~~~
 
-### Task Management
-- **Kanban Board**: Jira-style task board with drag-and-drop
-- **Deadline Tracking**: Visual warnings for approaching and overdue tasks
-- **Contributor Flags**: Track missed deadlines per contributor
-- **PR Integration**: Auto-move tasks when linked PRs are merged
-- **Self-Assign Only**: Tasks can only be self-assigned for accountability
+In a second terminal run the frontend.
 
-## Tech Stack
+~~~bash
+npm run dev --prefix client
+~~~
 
-- **Frontend**: React + Vite, Tailwind CSS, React Query, @dnd-kit, Recharts
-- **Backend**: Node.js + Express
-- **AI**: Ollama (Local AI Inference)
-- **Data Source**: GitHub REST API
-- **Real-time**: Server-Sent Events (SSE)
-- **Caching**: In-memory cache with configurable TTL
+Open [the local workspace](http://localhost:5173). A public owner/repository can be loaded without signing in. Set the GitHub App variables to connect private repositories and use team workflows. Local development uses a SQLite file and an in-process worker by default. Set DATABASE_URL to use PostgreSQL locally.
 
-## Project Structure
+## Verification
 
-```
-respro/
-├── client/                  # React + Vite frontend
-│   ├── src/
-│   │   ├── components/      # UI components (KanbanBoard, TaskCard, etc.)
-│   │   ├── pages/           # Page-level views
-│   │   ├── hooks/           # Custom React hooks
-│   │   ├── utils/           # Helper functions & API
-│   │   └── App.jsx
-│   ├── index.html
-│   └── vite.config.js
-├── server/                  # Node.js + Express backend
-│   ├── routes/              # API route handlers
-│   │   ├── pulse.js         # Repository data
-│   │   ├── auth.js          # GitHub OAuth
-│   │   ├── board.js         # Kanban board API
-│   │   └── webhook.js       # GitHub webhooks
-│   ├── services/            # Business logic
-│   │   ├── githubService.js
-│   │   ├── chatService.js
-│   │   ├── boardService.js
-│   │   └── collisionService.js
-│   └── index.js             # Entry point
-└── README.md
-```
+~~~bash
+npm test --prefix server
+npm run build --prefix client
+~~~
 
-## Getting Started
+The server suite uses fixture GitHub, Ollama, and Slack responses. It exercises OAuth and access revocation, raw webhook signing and deduplication, concurrent board updates, job leases, live event replay, scoped AI citations, integration permissions, and real Git merge classification. Set RESPRO_TEST_DATABASE_URL to a fresh disposable PostgreSQL database to run the same suite on PostgreSQL. CI runs both databases and the frontend build.
 
-### Prerequisites
+## Deployment and roadmap
 
-- Node.js 18+
-- npm or yarn
-- GitHub Personal Access Token (optional, but recommended for higher rate limits)
-- Ollama installed locally with a compatible model (e.g. `kimi-k2.5:cloud`)
-
-### Installation
-
-1. Clone the repository:
-   ```bash
-   git clone <repo-url>
-   cd respro
-   ```
-
-2. Install server dependencies:
-   ```bash
-   cd server
-   npm install
-   ```
-
-3. Install client dependencies:
-   ```bash
-   cd ../client
-   npm install
-   ```
-
-4. Set up environment variables:
-   ```bash
-   cd ../server
-   cp ../.env.example .env
-   # Edit .env with your tokens
-   ```
-
-### Running the Application
-
-1. Start the backend server:
-   ```bash
-   cd server
-   npm run dev
-   ```
-
-2. In a new terminal, start the frontend:
-   ```bash
-   cd client
-   npm run dev
-   ```
-
-3. Open http://localhost:5173 in your browser
-
-### API Endpoints
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/pulse` | Fetch repository health data |
-| POST | `/api/chat` | Chat with AI about the repo |
-| GET | `/api/health` | Health check endpoint |
-| GET | `/api/health/:owner/:repo` | Repository health checkup |
-| GET | `/api/collisions/:owner/:repo` | Collision detection report |
-| GET | `/api/board/:owner/:repo` | Get Kanban board |
-| POST | `/api/board/:owner/:repo/tasks` | Create task |
-| PATCH | `/api/board/:owner/:repo/tasks/:id` | Update task |
-| PATCH | `/api/board/:owner/:repo/tasks/:id/move` | Move task between columns |
-| DELETE | `/api/board/:owner/:repo/tasks/:id` | Delete task |
-| GET | `/api/playbook/:owner/:repo` | Get AI-analyzed commit history |
-| POST | `/api/commit/analyze` | Analyze a specific commit |
-
-## Environment Variables
-
-| Variable | Description | Required |
-|----------|-------------|----------|
-| `GITHUB_TOKEN` | GitHub Personal Access Token | Recommended |
-| `OLLAMA_BASE_URL` | Ollama instance URL | For AI features |
-| `OLLAMA_CHAT_MODEL` | Ollama model for chat | For AI features |
-| `OLLAMA_SUMMARY_MODEL` | Ollama model for summaries | For AI features |
-| `GITHUB_CLIENT_ID` | GitHub OAuth App Client ID | For auth |
-| `GITHUB_CLIENT_SECRET` | GitHub OAuth App Secret | For auth |
-| `GITHUB_WEBHOOK_SECRET` | Webhook verification secret | For webhooks |
-| `SESSION_SECRET` | Session encryption secret | Recommended |
-| `PORT` | Server port (default: 3002) | No |
-| `CLIENT_URL` | Client URL for CORS (default: http://localhost:5173) | No |
-
-## GitHub OAuth Setup
-
-1. Go to GitHub Settings > Developer settings > OAuth Apps
-2. Create a new OAuth App
-3. Set Authorization callback URL to `http://localhost:3002/api/auth/github/callback`
-4. Copy Client ID and Client Secret to your `.env` file
-
-## Deployment
-
-The project is structured for independent deployment:
-
-- **Frontend**: Deploy to Vercel, Netlify, or any static hosting
-- **Backend**: Deploy to Railway, Render, Heroku, or any Node.js hosting
-
-### Frontend Deployment (Vercel)
-
-1. Connect your repository to Vercel
-2. Set the root directory to `client`
-3. Build command: `npm run build`
-4. Output directory: `dist`
-5. Add environment variable: `VITE_API_URL` pointing to your backend URL
-
-### Backend Deployment (Railway)
-
-1. Connect your repository to Railway
-2. Set the root directory to `server`
-3. Add environment variables from `.env.example`
+Use the [production runbook](docs/production.md) for GitHub App permissions, reverse proxy setup, deployment controls, legacy SQLite migration, release gates, and recovery steps. Production runs the built frontend and API on one HTTPS origin, uses PostgreSQL for shared state, and runs the worker separately.
 
 ## License
 

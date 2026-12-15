@@ -1,317 +1,153 @@
-/**
- * Board Service
- * Kanban board persistence and deadline management
- */
-
-import crypto from 'crypto';
+import { randomUUID } from 'node:crypto';
 import { getDb } from './db.js';
+import { storedKey } from './repositoryIdentity.js';
+import { audit } from './repositoryStore.js';
+import { broadcast } from './sseService.js';
+import { HttpError } from './http.js';
 
-// Board paths are no longer used for SQLite storage
+export const boardColumns = ['todo', 'in_progress', 'in_review', 'done'];
 
-/**
- * Create an empty board structure
- */
-function createEmptyBoard(owner, repo) {
+export function deadlineStatus(task, now = new Date()) {
+  const today = Date.parse(now.toISOString().slice(0, 10) + 'T00:00:00Z');
+  const target = Date.parse(task.deadline + 'T00:00:00Z');
+  const daysRemaining = Number.isFinite(target) ? (target - today) / 86400000 : null;
+  const status = task.column === 'done' || daysRemaining === null || daysRemaining > 2
+    ? 'on_track' : daysRemaining < 0 ? 'overdue' : 'approaching';
+  return { daysRemaining, deadlineStatus: status, flagged: status === 'overdue' };
+}
+
+function hydrate(row) {
+  if (!row) return null;
+  const task = { ...JSON.parse(row.data), version: row.version };
+  return { ...task, ...deadlineStatus(task) };
+}
+
+function flagsFromTasks(tasks) {
+  return tasks.filter(task => task.flagged).map(task => ({
+    taskId: task.id, assignee: task.assignee, taskTitle: task.title, deadline: task.deadline,
+    daysOverdue: Math.abs(task.daysRemaining), flaggedAt: new Date().toISOString(),
+  }));
+}
+
+async function recordFlags(tasks, db) {
+  for (const flag of flagsFromTasks(tasks)) {
+    await db.run(
+      'INSERT INTO task_flags (repository_id, task_id, data) VALUES (?, ?, ?) ON CONFLICT (repository_id, task_id) DO NOTHING',
+      storedKey(), flag.taskId, JSON.stringify(flag),
+    );
+  }
+}
+
+export async function loadBoard() {
+  const db = await getDb();
+  const rows = await db.all('SELECT * FROM tasks WHERE repository_id = ? ORDER BY updated_at DESC, id LIMIT 1500', storedKey());
+  const tasks = rows.map(hydrate);
+  const pastFlags = await db.all('SELECT data FROM task_flags WHERE repository_id = ? LIMIT 1500', storedKey());
+  const flags = new Map(pastFlags.map(row => {
+    const flag = JSON.parse(row.data);
+    return [flag.taskId, flag];
+  }));
+  for (const flag of flagsFromTasks(tasks)) {
+    const prior = flags.get(flag.taskId);
+    flags.set(flag.taskId, { ...flag, flaggedAt: prior?.flaggedAt || flag.flaggedAt });
+  }
   return {
-    repoFullName: `${owner}/${repo}`,
-    lastUpdated: new Date().toISOString(),
-    columns: ['todo', 'in_progress', 'in_review', 'done'],
-    tasks: [],
-    flags: []
+    tasks, flags: [...flags.values()], columns: boardColumns,
+    lastUpdated: rows.length ? new Date(Number(rows[0].updated_at)).toISOString() : null,
+    limited: rows.length === 1500,
   };
 }
 
-/**
- * Calculate days difference between two dates
- */
-function daysDiff(date1, date2) {
-  const d1 = new Date(date1);
-  const d2 = new Date(date2);
-  d1.setHours(0, 0, 0, 0);
-  d2.setHours(0, 0, 0, 0);
-  return Math.floor((d1 - d2) / (1000 * 60 * 60 * 24));
-}
-
-/**
- * Compute deadline statuses for all tasks and auto-flag overdue ones
- */
-export function computeDeadlineStatuses(board) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  
-  const existingFlagTaskIds = new Set(board.flags.map(f => f.taskId));
-  
-  for (const task of board.tasks) {
-    if (!task.deadline) {
-      task.deadlineStatus = 'on_track';
-      continue;
-    }
-    
-    const deadline = new Date(task.deadline);
-    deadline.setHours(0, 0, 0, 0);
-    const daysRemaining = daysDiff(deadline, today);
-    
-    // Tasks in "done" column are never flagged or marked overdue
-    if (task.column === 'done') {
-      task.deadlineStatus = 'on_track';
-      task.flagged = false;
-      continue;
-    }
-    
-    if (daysRemaining < 0) {
-      // Overdue
-      task.deadlineStatus = 'overdue';
-      task.flagged = true;
-      
-      // Add to flags array if not already there
-      if (!existingFlagTaskIds.has(task.id)) {
-        board.flags.push({
-          taskId: task.id,
-          assignee: task.assignee,
-          taskTitle: task.title,
-          deadline: task.deadline,
-          daysOverdue: Math.abs(daysRemaining),
-          flaggedAt: new Date().toISOString()
-        });
-        existingFlagTaskIds.add(task.id);
-      } else {
-        // Update daysOverdue in existing flag
-        const existingFlag = board.flags.find(f => f.taskId === task.id);
-        if (existingFlag) {
-          existingFlag.daysOverdue = Math.abs(daysRemaining);
-        }
-      }
-    } else if (daysRemaining <= 2) {
-      // Approaching (within 2 days)
-      task.deadlineStatus = 'approaching';
-    } else {
-      // On track
-      task.deadlineStatus = 'on_track';
-    }
-  }
-  
-  board.lastUpdated = new Date().toISOString();
-  return board;
-}
-
-/**
- * Load board from DB, create if doesn't exist
- */
-export async function loadBoard(owner, repo) {
-  const db = await getDb();
-  const id = `${owner}/${repo}`;
-  const row = await db.get('SELECT data FROM boards WHERE id = ?', id);
-  
-  if (row) {
-    const board = JSON.parse(row.data);
-    return computeDeadlineStatuses(board);
-  } else {
-    // Board doesn't exist, create empty one
-    const board = createEmptyBoard(owner, repo);
-    await saveBoard(owner, repo, board);
-    return board;
-  }
-}
-
-/**
- * Save board to DB
- */
-export async function saveBoard(owner, repo, board) {
-  const db = await getDb();
-  const id = `${owner}/${repo}`;
-  board.lastUpdated = new Date().toISOString();
-  await db.run('INSERT OR REPLACE INTO boards (id, data) VALUES (?, ?)', id, JSON.stringify(board));
-}
-
-/**
- * Get all flags for a specific contributor
- */
-export function getContributorFlags(board, username) {
-  return board.flags.filter(f => f.assignee === username);
-}
-
-/**
- * Get board warnings (approaching and overdue tasks)
- */
 export function getBoardWarnings(board) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  
-  return board.tasks
-    .filter(t => t.deadlineStatus === 'approaching' || t.deadlineStatus === 'overdue')
-    .map(t => {
-      const deadline = new Date(t.deadline);
-      deadline.setHours(0, 0, 0, 0);
-      const daysRemaining = daysDiff(deadline, today);
-      
-      return {
-        taskId: t.id,
-        title: t.title,
-        assignee: t.assignee,
-        deadline: t.deadline,
-        deadlineStatus: t.deadlineStatus,
-        daysRemaining,
-        column: t.column,
-        priority: t.priority
-      };
-    })
-    .sort((a, b) => a.daysRemaining - b.daysRemaining); // Soonest/most overdue first
+  return board.tasks.filter(task => task.deadlineStatus !== 'on_track').map(task => ({
+    taskId: task.id, title: task.title, assignee: task.assignee, deadline: task.deadline,
+    deadlineStatus: task.deadlineStatus, daysRemaining: task.daysRemaining,
+  })).sort((a, b) => a.daysRemaining - b.daysRemaining);
 }
 
-/**
- * Create a new task
- */
-export async function createTask(owner, repo, taskData, createdBy) {
-  const board = await loadBoard(owner, repo);
-  
+export async function createTask(values, actor) {
+  const now = new Date();
   const task = {
-    id: crypto.randomUUID(),
-    title: taskData.title,
-    description: taskData.description || '',
-    column: 'todo',
-    priority: taskData.priority || 'medium',
-    deadline: taskData.deadline,
-    assignee: createdBy, // Self-assign only
-    createdBy,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    labels: taskData.labels || [],
-    linkedPR: taskData.linkedPR || null,
-    linkedCommits: [],
-    deadlineStatus: 'on_track',
-    flagged: false
+    ...values, id: randomUUID(), column: 'todo', assignee: actor.login, createdBy: actor.login, creatorId: actor.actor,
+    createdAt: now.toISOString(), updatedAt: now.toISOString(), version: 1,
   };
-  
-  board.tasks.push(task);
-  const updatedBoard = computeDeadlineStatuses(board);
-  await saveBoard(owner, repo, updatedBoard);
-  
+  const db = await getDb();
+  await db.transaction(async tx => {
+    const { version, ...data } = task;
+    await tx.run('INSERT INTO tasks (repository_id, id, version, data, updated_at) VALUES (?, ?, ?, ?, ?)',
+      storedKey(), task.id, version, JSON.stringify(data), now.getTime());
+    await audit('task.created', actor.actor, { taskId: task.id }, tx);
+    await broadcast(null, null, 'board_updated', { taskId: task.id }, tx);
+  });
+  return { ...task, ...deadlineStatus(task) };
+}
+
+async function findTask(id, db) {
+  const row = await db.get('SELECT * FROM tasks WHERE repository_id = ? AND id = ?', storedKey(), id);
+  const task = hydrate(row);
+  if (!task) throw new HttpError(404, 'TASK_NOT_FOUND', 'This task no longer exists.');
   return task;
 }
 
-/**
- * Update a task
- */
-export async function updateTask(owner, repo, taskId, updates, username) {
-  const board = await loadBoard(owner, repo);
-  const taskIndex = board.tasks.findIndex(t => t.id === taskId);
-  
-  if (taskIndex === -1) {
-    throw new Error('Task not found');
+function guardEditor(task, actor) {
+  if (task.creatorId !== actor.actor && actor.role !== 'admin') {
+    throw new HttpError(403, 'TASK_EDIT_DENIED', 'Only the task creator or repository administrator can edit this task.');
   }
-  
-  const task = board.tasks[taskIndex];
-  
-  // Only task owner can edit
-  if (task.createdBy !== username) {
-    throw new Error('Only the task creator can edit this task');
-  }
-  
-  // Update allowed fields
-  const allowedFields = ['title', 'description', 'labels', 'priority', 'deadline', 'linkedPR'];
-  for (const field of allowedFields) {
-    if (updates[field] !== undefined) {
-      task[field] = updates[field];
+}
+
+function conflict() {
+  return new HttpError(409, 'TASK_VERSION_CONFLICT', 'This task changed. Reload the board and try again.');
+}
+
+export async function changeTask(id, values, actor, { version, move = false, remove = false } = {}) {
+  const db = await getDb();
+  return db.transaction(async tx => {
+    const old = await findTask(id, tx);
+    if (!move || remove) guardEditor(old, actor);
+    if (version !== undefined && version !== old.version) throw conflict();
+    await recordFlags([old], tx);
+    if (remove) {
+      const result = await tx.run('DELETE FROM tasks WHERE repository_id = ? AND id = ? AND version = ?', storedKey(), id, old.version);
+      if (!result.changes) throw conflict();
+      await audit('task.deleted', actor.actor, { taskId: id }, tx);
+      await broadcast(null, null, 'board_updated', { taskId: id }, tx);
+      return null;
     }
-  }
-  
-  task.updatedAt = new Date().toISOString();
-  
-  const updatedBoard = computeDeadlineStatuses(board);
-  await saveBoard(owner, repo, updatedBoard);
-  
-  return task;
+    const { version: currentVersion, daysRemaining, deadlineStatus: status, flagged, ...task } = old;
+    Object.assign(task, values, { updatedAt: new Date().toISOString() });
+    const result = await tx.run('UPDATE tasks SET data=?, version=version+1, updated_at=? WHERE repository_id=? AND id=? AND version=?',
+      JSON.stringify(task), Date.now(), storedKey(), id, currentVersion);
+    if (!result.changes) throw conflict();
+    await audit(move ? 'task.moved' : 'task.updated', actor.actor, { taskId: id, ...(move ? { column: task.column } : {}) }, tx);
+    await broadcast(null, null, 'board_updated', { taskId: id }, tx);
+    return { ...task, version: currentVersion + 1, ...deadlineStatus(task) };
+  });
 }
 
-/**
- * Delete a task
- */
-export async function deleteTask(owner, repo, taskId, username) {
-  const board = await loadBoard(owner, repo);
-  const taskIndex = board.tasks.findIndex(t => t.id === taskId);
-  
-  if (taskIndex === -1) {
-    throw new Error('Task not found');
-  }
-  
-  const task = board.tasks[taskIndex];
-  
-  // Only task owner can delete
-  if (task.createdBy !== username) {
-    throw new Error('Only the task creator can delete this task');
-  }
-  
-  board.tasks.splice(taskIndex, 1);
-  await saveBoard(owner, repo, board);
-  
-  return { deleted: true };
+export async function advanceLinkedTasks(number, column, sourceUpdatedAt) {
+  const sourceTime = Date.parse(sourceUpdatedAt);
+  if (!Number.isFinite(sourceTime)) return;
+  const db = await getDb();
+  return db.transaction(async tx => {
+    const rows = await tx.all('SELECT * FROM tasks WHERE repository_id = ? AND updated_at <= ? ORDER BY id LIMIT 1500', storedKey(), Date.now());
+    for (const row of rows) {
+      const data = JSON.parse(row.data);
+      if (data.linkedPR !== number || boardColumns.indexOf(data.column) >= boardColumns.indexOf(column) || (data.workflowTimestamp || 0) >= sourceTime) continue;
+      await recordFlags([hydrate(row)], tx);
+      const result = await tx.run('UPDATE tasks SET data=?, version=version+1, updated_at=? WHERE repository_id=? AND id=? AND version=?',
+        JSON.stringify({ ...data, column, workflowTimestamp: sourceTime, updatedAt: new Date().toISOString() }),
+        Date.now(), storedKey(), row.id, row.version);
+      if (!result.changes) throw conflict();
+      await audit('task.pr_advanced', null, { taskId: row.id, prNumber: number, column }, tx);
+      await broadcast(null, null, 'board_task_moved', { taskId: row.id, column }, tx);
+    }
+  });
 }
 
-/**
- * Move a task to a different column
- */
-export async function moveTask(owner, repo, taskId, newColumn, username) {
-  const board = await loadBoard(owner, repo);
-  const task = board.tasks.find(t => t.id === taskId);
-  
-  if (!task) {
-    throw new Error('Task not found');
-  }
-  
-  const validColumns = ['todo', 'in_progress', 'in_review', 'done'];
-  if (!validColumns.includes(newColumn)) {
-    throw new Error('Invalid column');
-  }
-  
-  task.column = newColumn;
-  task.updatedAt = new Date().toISOString();
-  
-  // If moved to done, clear flagged status (but keep flags[] log entry)
-  if (newColumn === 'done') {
-    task.flagged = false;
-    task.deadlineStatus = 'on_track';
-  }
-  
-  const updatedBoard = computeDeadlineStatuses(board);
-  await saveBoard(owner, repo, updatedBoard);
-  
-  return task;
+export async function reconcileDeadlines() {
+  const db = await getDb();
+  await db.transaction(async tx => {
+    const tasks = (await tx.all('SELECT * FROM tasks WHERE repository_id = ? LIMIT 1500', storedKey())).map(hydrate);
+    await recordFlags(tasks, tx);
+  });
 }
-
-/**
- * Find task by linked PR number and move it
- */
-export async function moveTaskByPR(owner, repo, prNumber, newColumn) {
-  const board = await loadBoard(owner, repo);
-  const task = board.tasks.find(t => t.linkedPR === prNumber);
-  
-  if (!task) {
-    return null; // No matching task found
-  }
-  
-  task.column = newColumn;
-  task.updatedAt = new Date().toISOString();
-  
-  if (newColumn === 'done') {
-    task.flagged = false;
-    task.deadlineStatus = 'on_track';
-  }
-  
-  const updatedBoard = computeDeadlineStatuses(board);
-  await saveBoard(owner, repo, updatedBoard);
-  
-  return task;
-}
-
-export default {
-  loadBoard,
-  saveBoard,
-  computeDeadlineStatuses,
-  getContributorFlags,
-  getBoardWarnings,
-  createTask,
-  updateTask,
-  deleteTask,
-  moveTask,
-  moveTaskByPR
-};

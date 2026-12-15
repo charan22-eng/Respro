@@ -18,25 +18,24 @@ function LiveEventToast({ events, onDismiss }) {
   if (events.length === 0) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm">
-      {events.slice(-5).map((event) => (
+    <div aria-label="Live repository updates" className="pointer-events-none fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 ml-auto max-w-sm space-y-2 sm:inset-x-auto sm:right-6 sm:w-[22rem] lg:bottom-5">
+      {events.slice(-2).map((event) => (
         <div
           key={event.id}
-          className="premium-card p-4 animate-slide-in shadow-elevated"
+          className="premium-card pointer-events-auto p-3 animate-slide-in shadow-elevated"
         >
           <div className="flex items-start justify-between">
             <div className="flex items-center space-x-2">
-              <span className="flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-2 w-2 rounded-full bg-accent-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-accent-500"></span>
-              </span>
-              <span className="text-xs font-medium text-accent-600 uppercase tracking-wide">
-                Live Event
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-success-500" />
+              <span className="text-xs font-medium text-success-800">
+                Repository update
               </span>
             </div>
             <button
+              type="button"
               onClick={() => onDismiss(event.id)}
-              className="text-surface-400 hover:text-surface-600 transition-colors"
+              className="icon-button -mr-1 -mt-1 h-8 w-8"
+              aria-label="Dismiss live update"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -44,13 +43,13 @@ function LiveEventToast({ events, onDismiss }) {
             </button>
           </div>
 
-          <div className="mt-2">
+          <div className="mt-1 min-w-0 break-words" role="status">
             {/* Event type badge */}
             <div className="flex items-center space-x-2 mb-1">
               <span className={`text-xs px-1.5 py-0.5 rounded-md ${
-                event.eventType === 'commit' ? 'bg-blue-100 text-blue-700' :
-                event.eventType === 'merge' ? 'bg-purple-100 text-purple-700' :
-                event.eventType === 'pr_open' ? 'bg-accent-100 text-accent-700' :
+                event.eventType === 'commit' ? 'bg-brand-100 text-brand-700' :
+                event.eventType === 'merge' ? 'bg-plum-100 text-plum-700' :
+                event.eventType === 'pr_open' ? 'bg-success-100 text-success-700' :
                 'bg-surface-100 text-surface-600'
               }`}>
                 {event.eventType?.replace('_', ' ') || 'push'}
@@ -85,7 +84,7 @@ function LiveEventToast({ events, onDismiss }) {
             {event.added && (
               <div className="mt-2 pt-2 border-t border-surface-100">
                 <div className="flex items-start space-x-1">
-                  <span className="text-xs font-medium text-accent-600 flex-shrink-0">Added:</span>
+                  <span className="text-xs font-medium text-success-600 flex-shrink-0">Added:</span>
                   <span className="text-xs text-surface-700">{event.added}</span>
                 </div>
                 {event.impact && (
@@ -117,7 +116,7 @@ function LiveEventToast({ events, onDismiss }) {
 LiveEventToast.propTypes = {
   events: PropTypes.arrayOf(
     PropTypes.shape({
-      id: PropTypes.number.isRequired,
+      id: PropTypes.oneOfType([PropTypes.number, PropTypes.string]).isRequired,
       eventType: PropTypes.string,
       author: PropTypes.string,
       message: PropTypes.string,

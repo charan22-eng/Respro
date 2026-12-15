@@ -1,208 +1,73 @@
 import PropTypes from 'prop-types';
 
-/**
- * Get color class for a commit count
- */
-function getCommitColor(count) {
-  if (count === 0) return 'bg-red-100 border border-red-200';
-  if (count <= 2) return 'bg-yellow-300 border border-yellow-400';
-  return 'bg-accent-500 border border-accent-600';
+const dayLabel = new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: 'UTC' });
+const fullDate = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' });
+
+function getCellColors(count) {
+  if (count === 0) return 'bg-surface-100 text-surface-600';
+  if (count <= 2) return 'bg-brand-100 text-brand-800';
+  return 'bg-brand-action text-white';
 }
 
-/**
- * Format a date string to display format
- */
-function formatDateForTooltip(dateStr) {
-  const date = new Date(dateStr + 'T00:00:00');
-  return date.toLocaleDateString('en-US', { 
-    weekday: 'short', 
-    month: 'short', 
-    day: 'numeric' 
-  });
-}
-
-/**
- * Get abbreviated day name from date string
- */
-function getDayAbbrev(dateStr) {
-  const date = new Date(dateStr + 'T00:00:00');
-  return date.toLocaleDateString('en-US', { weekday: 'short' });
-}
-
-/**
- * ContributorHeatmap Component
- * Displays a color-coded grid showing each contributor's daily commit activity
- */
-function ContributorHeatmap({ contributors }) {
-  // Handle empty/undefined state
-  if (!contributors || contributors.length === 0) {
-    return (
-      <div className="premium-card p-6 mb-6">
-        <h3 className="text-lg font-semibold text-surface-900 mb-4">
-          Contributor Activity — Last 7 Days
-        </h3>
-        <div className="flex items-center justify-center py-8 text-surface-500">
-          No contributor activity found for this repository.
-        </div>
-      </div>
-    );
-  }
-
-  // Get sorted dates from the first contributor's commitsByDay
-  const firstContributor = contributors[0];
-  const dates = firstContributor?.commitsByDay 
-    ? Object.keys(firstContributor.commitsByDay).sort()
-    : [];
-
-  // If no dates available, show empty state
-  if (dates.length === 0) {
-    return (
-      <div className="premium-card p-6 mb-6">
-        <h3 className="text-lg font-semibold text-surface-900 mb-4">
-          Contributor Activity — Last 7 Days
-        </h3>
-        <div className="flex items-center justify-center py-8 text-surface-500">
-          No contributor activity found for this repository.
-        </div>
-      </div>
-    );
-  }
-
-  // Sort contributors by weekly activity (desc), then by total commits (desc)
-  const sortedContributors = [...contributors]
-    .map(contributor => {
-      const weeklyCommits = Object.values(contributor.commitsByDay || {})
-        .reduce((sum, count) => sum + count, 0);
-      return { ...contributor, weeklyCommits };
-    })
-    .sort((a, b) => {
-      if (b.weeklyCommits !== a.weeklyCommits) {
-        return b.weeklyCommits - a.weeklyCommits;
-      }
-      return b.totalCommits - a.totalCommits;
-    })
-    .slice(0, 15); // Top 15 contributors
+function ContributorHeatmap({ contributors = [] }) {
+  const contributorsList = contributors ?? [];
+  const dates = [...new Set(contributorsList.flatMap(person => Object.keys(person.commitsByDay || {})))].sort().slice(-7);
+  const rows = contributorsList
+    .map(person => ({ ...person, weeklyCommits: dates.reduce((total, date) => total + (person.commitsByDay?.[date] || 0), 0) }))
+    .sort((a, b) => b.weeklyCommits - a.weeklyCommits || b.totalCommits - a.totalCommits)
+    .slice(0, 15);
 
   return (
-    <div className="premium-card p-6 mb-6">
-      <h3 className="text-lg font-semibold text-surface-900 mb-4">
-        Contributor Activity — Last 7 Days
-      </h3>
-
-      {/* Heatmap Grid */}
-      <div className="overflow-x-auto">
-        <div className="min-w-fit">
-          {/* Day Labels Row */}
-          <div className="flex items-center mb-2">
-            {/* Spacer for avatar + username column */}
-            <div className="w-40 flex-shrink-0" />
-            {/* Day labels */}
-            <div className="flex gap-1">
-              {dates.map(date => (
-                <div 
-                  key={date} 
-                  className="w-7 h-5 flex items-center justify-center text-xs text-surface-500 font-medium"
-                >
-                  {getDayAbbrev(date)}
-                </div>
-              ))}
-            </div>
-            {/* Spacer for total column */}
-            <div className="w-16 flex-shrink-0" />
-          </div>
-
-          {/* Contributor Rows */}
-          <div className="space-y-1">
-            {sortedContributors.map(contributor => (
-              <div 
-                key={contributor.login} 
-                className="flex items-center py-1 hover:bg-surface-50 rounded-xl transition-colors"
-              >
-                {/* Avatar + Username */}
-                <div className="w-40 flex-shrink-0 flex items-center space-x-2 pr-3">
-                  {contributor.avatarUrl ? (
-                    <img
-                      src={contributor.avatarUrl}
-                      alt={contributor.login}
-                      className="w-8 h-8 rounded-full flex-shrink-0 ring-2 ring-surface-100"
-                    />
-                  ) : (
-                    <div className="avatar flex-shrink-0">
-                      <span>
-                        {contributor.login[0].toUpperCase()}
+    <section className="premium-card min-w-0 p-4 sm:p-5" aria-label="Contributor activity">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="section-title">Contributor activity</h2>
+        <p className="text-xs text-surface-500">Last 7 days · UTC</p>
+      </div>
+      {dates.length === 0 ? (
+        <p className="py-5 text-sm text-surface-600">No contributor activity yet.</p>
+      ) : (
+        <div tabIndex={0} role="region" aria-label="Daily commits by contributor" className="max-w-full overflow-x-auto rounded-md">
+          <table className="w-full min-w-[20rem] border-separate border-spacing-x-1 border-spacing-y-1.5 text-xs tabular-nums">
+            <caption className="sr-only">Commit counts by contributor and day</caption>
+            <thead className="text-surface-600">
+              <tr>
+                <th scope="col" className="py-1 text-left font-medium">Contributor</th>
+                {dates.map(date => {
+                  const day = new Date(date + 'T00:00:00Z');
+                  return <th key={date} scope="col" className="min-w-7 font-medium" title={fullDate.format(day)}>{dayLabel.format(day)}</th>;
+                })}
+                <th scope="col" className="pl-2 text-right font-medium">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(person => (
+                <tr key={person.login}>
+                  <th scope="row" className="max-w-[7.5rem] text-left font-semibold">
+                    <div className="flex items-center gap-1.5">
+                      <span className="avatar hidden h-6 w-6 shrink-0 text-[10px] sm:flex">
+                        {person.avatarUrl ? <img src={person.avatarUrl} alt="" className="h-full w-full object-cover" /> : person.login.slice(0, 1).toUpperCase()}
                       </span>
+                      <span className="truncate" title={person.login}>{person.login}</span>
                     </div>
-                  )}
-                  <span className="text-sm font-medium text-surface-900 truncate">
-                    {contributor.login}
-                  </span>
-                </div>
-
-                {/* Activity Squares */}
-                <div className="flex gap-1">
+                  </th>
                   {dates.map(date => {
-                    const count = contributor.commitsByDay?.[date] || 0;
-                    return (
-                      <div key={date} className="relative group">
-                        <div
-                          className={`w-7 h-7 rounded-lg ${getCommitColor(count)} cursor-default transition-transform group-hover:scale-110`}
-                        />
-                        {/* Tooltip */}
-                        <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-surface-900 text-white text-xs rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10">
-                          {contributor.login} — {formatDateForTooltip(date)}: {count} commit{count !== 1 ? 's' : ''}
-                          {/* Tooltip arrow */}
-                          <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-surface-900" />
-                        </div>
-                      </div>
-                    );
+                    const count = person.commitsByDay?.[date] || 0;
+                    return <td key={date} className={'rounded-md py-1.5 text-center font-medium ' + getCellColors(count)}>{count}</td>;
                   })}
-                </div>
-
-                {/* Weekly Total */}
-                <div className="w-16 flex-shrink-0 text-right pl-3">
-                  <span className="text-sm text-surface-500">
-                    {contributor.weeklyCommits}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
+                  <td className="pl-2 text-right font-semibold text-surface-800">{person.weeklyCommits}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      </div>
-
-      {/* Legend */}
-      <div className="mt-4 pt-4 border-t border-surface-100 flex items-center justify-between">
-        <span className="text-xs text-surface-500">
-          Showing top {sortedContributors.length} of {contributors.length} contributors
-        </span>
-        <div className="flex items-center space-x-3">
-          <div className="flex items-center space-x-1">
-            <div className="w-3 h-3 rounded bg-red-100 border border-red-200" />
-            <span className="text-xs text-surface-500">0</span>
-          </div>
-          <div className="flex items-center space-x-1">
-            <div className="w-3 h-3 rounded bg-yellow-300 border border-yellow-400" />
-            <span className="text-xs text-surface-500">1-2</span>
-          </div>
-          <div className="flex items-center space-x-1">
-            <div className="w-3 h-3 rounded bg-accent-500 border border-accent-600" />
-            <span className="text-xs text-surface-500">3+</span>
-          </div>
-        </div>
-      </div>
-    </div>
+      )}
+      {rows.length < contributorsList.length && <p className="mt-3 text-xs text-surface-500">Showing the {rows.length} most active of {contributorsList.length} contributors.</p>}
+    </section>
   );
 }
 
 ContributorHeatmap.propTypes = {
-  contributors: PropTypes.arrayOf(
-    PropTypes.shape({
-      login: PropTypes.string.isRequired,
-      avatarUrl: PropTypes.string,
-      totalCommits: PropTypes.number,
-      commitsByDay: PropTypes.object
-    })
-  )
+  contributors: PropTypes.array,
 };
 
 export default ContributorHeatmap;

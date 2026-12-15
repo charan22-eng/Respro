@@ -1,157 +1,82 @@
+import PropTypes from 'prop-types';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import PropTypes from 'prop-types';
 
-const priorityConfig = {
-  critical: { bg: 'bg-red-100', text: 'text-red-800', border: 'border-red-300', dot: 'bg-red-500' },
-  high: { bg: 'bg-orange-100', text: 'text-orange-800', border: 'border-orange-300', dot: 'bg-orange-500' },
-  medium: { bg: 'bg-brand-100', text: 'text-brand-800', border: 'border-brand-300', dot: 'bg-brand-500' },
-  low: { bg: 'bg-surface-100', text: 'text-surface-700', border: 'border-surface-300', dot: 'bg-surface-400' }
+const priorityColors = {
+  critical: 'bg-danger-100 text-danger-800',
+  high: 'bg-warning-100 text-warning-800',
+  medium: 'bg-brand-100 text-brand-800',
+  low: 'bg-surface-100 text-surface-700',
 };
 
-const deadlineStatusConfig = {
-  overdue: { bg: 'bg-red-50', border: 'border-red-400', icon: 'text-red-500' },
-  approaching: { bg: 'bg-amber-50', border: 'border-amber-400', icon: 'text-amber-500' },
-  on_track: { bg: 'bg-white', border: 'border-surface-200', icon: 'text-surface-400' }
-};
+function formatDeadline(task) {
+  if (!task.deadline) return 'No deadline';
+  const date = new Date(task.deadline.slice(0, 10) + 'T00:00:00Z');
+  if (Number.isNaN(date.getTime())) return 'No deadline';
 
-function formatDeadline(deadline) {
-  const date = new Date(deadline);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const deadlineDay = new Date(date);
-  deadlineDay.setHours(0, 0, 0, 0);
-  
-  const diff = Math.floor((deadlineDay - today) / (1000 * 60 * 60 * 24));
-  
-  if (diff < 0) return `${Math.abs(diff)}d overdue`;
-  if (diff === 0) return 'Due today';
-  if (diff === 1) return 'Due tomorrow';
-  if (diff <= 7) return `${diff}d left`;
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const label = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  return task.deadlineStatus === 'overdue' ? label + ' · Overdue' : label;
 }
 
 function TaskCard({ task, onClick, currentUser }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging
-  } = useSortable({ id: task.id });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition: transition || 'transform 200ms cubic-bezier(0.25, 1, 0.5, 1), box-shadow 200ms ease',
-    opacity: isDragging ? 0.5 : 1
-  };
-
-  const priority = priorityConfig[task.priority] || priorityConfig.medium;
-  const deadlineStatus = deadlineStatusConfig[task.deadlineStatus] || deadlineStatusConfig.on_track;
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: task.id });
   const isOwner = currentUser === task.createdBy;
+  const deadlineColor = task.deadlineStatus === 'overdue' ? 'text-danger-700' : task.deadlineStatus === 'approaching' ? 'text-warning-700' : 'text-surface-600';
 
   return (
-    <div
+    <article
       ref={setNodeRef}
-      style={style}
-      {...attributes}
-      {...listeners}
-      onClick={() => onClick(task)}
-      className={`
-        p-3 rounded-2xl border-2 cursor-grab active:cursor-grabbing
-        ${deadlineStatus.bg} ${deadlineStatus.border}
-        ${task.flagged ? 'ring-2 ring-red-400 ring-offset-1' : ''}
-        hover:shadow-card-hover hover:-translate-y-0.5 transition-all duration-200 ease-out
-        ${isDragging ? 'shadow-elevated scale-105 rotate-2' : ''}
-      `}
+      style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.5 : 1 }}
+      className={'relative min-w-0 rounded-xl border bg-surface-paper p-3 hover:border-brand-400 focus-within:border-brand-500 ' + (task.flagged ? 'border-danger-300' : 'border-surface-200')}
     >
-      {/* Priority & Flag indicator */}
-      <div className="flex items-center justify-between mb-2">
-        <span className={`status-badge ${priority.bg} ${priority.text}`}>
-          <span className={`w-1.5 h-1.5 rounded-full ${priority.dot} mr-1.5`}></span>
-          {task.priority}
-        </span>
-        {task.flagged && (
-          <span className="text-red-500" title="Overdue - flagged">
-            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
-              <path d="M3 6a3 3 0 013-3h10a1 1 0 01.8 1.6L14.25 8l2.55 3.4A1 1 0 0116 13H6a1 1 0 00-1 1v3a1 1 0 11-2 0V6z" />
-            </svg>
-          </span>
-        )}
-      </div>
-
-      {/* Title */}
-      <h4 className="text-sm font-semibold text-surface-900 mb-1 line-clamp-2">
-        {task.title}
-      </h4>
-
-      {/* Description preview */}
-      {task.description && (
-        <p className="text-xs text-surface-600 mb-2 line-clamp-2">
-          {task.description}
-        </p>
-      )}
-
-      {/* Labels */}
-      {task.labels && task.labels.length > 0 && (
-        <div className="flex flex-wrap gap-1 mb-2">
-          {task.labels.slice(0, 3).map((label, idx) => (
-            <span key={idx} className="chip text-brand-700 bg-brand-100">
-              {label}
-            </span>
-          ))}
-          {task.labels.length > 3 && (
-            <span className="text-xs text-surface-500">+{task.labels.length - 3}</span>
-          )}
-        </div>
-      )}
-
-      {/* Footer: Deadline, PR link, Assignee */}
-      <div className="flex items-center justify-between mt-2 pt-2 border-t border-surface-200">
-        {/* Deadline */}
-        <div className={`flex items-center text-xs ${deadlineStatus.icon}`}>
-          <svg className="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <span className={'status-badge status-dot capitalize ' + (priorityColors[task.priority] || priorityColors.medium)}>{task.priority || 'medium'}</span>
+        <button
+          ref={setActivatorNodeRef}
+          type="button"
+          {...attributes}
+          {...listeners}
+          className="relative z-10 flex h-8 w-8 touch-none cursor-grab items-center justify-center rounded-md text-surface-600 hover:bg-surface-100 active:cursor-grabbing"
+          aria-label={'Move task ' + task.title}
+          title="Drag to move, or press Space and use the arrow keys"
+        >
+          <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 16 16" fill="currentColor">
+            <circle cx="6" cy="4" r="1" /><circle cx="10" cy="4" r="1" />
+            <circle cx="6" cy="8" r="1" /><circle cx="10" cy="8" r="1" />
+            <circle cx="6" cy="12" r="1" /><circle cx="10" cy="12" r="1" />
           </svg>
-          {formatDeadline(task.deadline)}
+        </button>
+      </div>
+      <h4>
+        <button type="button" onClick={() => onClick(task)} className="line-clamp-2 break-words rounded text-left text-sm font-semibold leading-5 after:absolute after:inset-0">
+          {task.title}
+        </button>
+      </h4>
+      {task.description && <p className="mt-1 line-clamp-2 break-words text-xs leading-5 text-surface-600">{task.description}</p>}
+      {task.labels?.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          {task.labels.slice(0, 3).map((label, index) => <span key={index} className="chip break-all">{label}</span>)}
+          {task.labels.length > 3 && <span className="text-xs text-surface-500">+{task.labels.length - 3}</span>}
         </div>
-
-        {/* Linked PR */}
-        {task.linkedPR && (
-          <span className="text-xs text-purple-600 font-medium" title={`Linked to PR #${task.linkedPR}`}>
-            #{task.linkedPR}
+      )}
+      <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+        {task.linkedPR && <span className="font-mono text-[11px] text-plum-700" title={'Linked pull request #' + task.linkedPR}>#{task.linkedPR}</span>}
+        {task.assignee && (
+          <span className="min-w-0 max-w-full truncate text-surface-600" title={'Assigned to ' + task.assignee}>
+            <span aria-hidden="true">{task.assignee}</span>
+            <span className="sr-only">Assigned to {isOwner ? 'you' : task.assignee}</span>
           </span>
         )}
-
-        {/* Assignee */}
-        <div className="flex items-center" title={`Assigned to ${task.assignee}${isOwner ? ' (you)' : ''}`}>
-          <div className={`avatar w-5 h-5 rounded-full flex items-center justify-center text-xs font-medium ${isOwner ? 'bg-brand-500 text-white' : 'bg-surface-300 text-surface-700'}`}>
-            {task.assignee[0].toUpperCase()}
-          </div>
-        </div>
+        <span className={'ml-auto font-medium ' + deadlineColor}>{formatDeadline(task)}</span>
       </div>
-    </div>
+    </article>
   );
 }
 
 TaskCard.propTypes = {
-  task: PropTypes.shape({
-    id: PropTypes.string.isRequired,
-    title: PropTypes.string.isRequired,
-    description: PropTypes.string,
-    column: PropTypes.string.isRequired,
-    priority: PropTypes.oneOf(['critical', 'high', 'medium', 'low']).isRequired,
-    deadline: PropTypes.string.isRequired,
-    assignee: PropTypes.string.isRequired,
-    createdBy: PropTypes.string.isRequired,
-    labels: PropTypes.arrayOf(PropTypes.string),
-    linkedPR: PropTypes.number,
-    deadlineStatus: PropTypes.string,
-    flagged: PropTypes.bool
-  }).isRequired,
+  task: PropTypes.object.isRequired,
   onClick: PropTypes.func.isRequired,
-  currentUser: PropTypes.string.isRequired
+  currentUser: PropTypes.string.isRequired,
 };
 
 export default TaskCard;

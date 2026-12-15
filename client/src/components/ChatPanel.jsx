@@ -2,23 +2,8 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import ReactMarkdown from 'react-markdown';
 import { sendChatMessage } from '../utils/api';
-
-/**
- * Trim repoData to only what the chat LLM needs
- */
-function trimForChat(data) {
-  if (!data) return data;
-  return {
-    meta: data.meta,
-    commits: (data.commits || []).slice(0, 30),
-    branches: (data.branches || []).slice(0, 20),
-    pullRequests: (data.pullRequests || []).slice(0, 15),
-    issues: (data.issues || []).slice(0, 15),
-    contributors: (data.contributors || []).slice(0, 15),
-    blockers: data.blockers || [],
-    fetchedAt: data.fetchedAt
-  };
-}
+import { repositoryTime } from '../utils/repositoryStatus';
+import BranchActivity from './BranchActivity';
 
 /**
  * Generate smart suggestions based on repo state
@@ -53,7 +38,7 @@ function generateSmartSuggestions(repoData) {
 
   // Issue-based suggestions
   if (issues.length > 0) {
-    const bugIssues = issues.filter(i => i.labels?.some(l => l.name.toLowerCase().includes('bug')));
+    const bugIssues = issues.filter(i => i.labels?.some(label => (typeof label === 'string' ? label : label?.name || '').toLowerCase().includes('bug')));
     if (bugIssues.length > 0) {
       suggestions.push({
         text: `Tell me about the ${bugIssues.length} bug${bugIssues.length > 1 ? 's' : ''} we need to fix`,
@@ -167,22 +152,30 @@ function ChatMessage({ message, isStreaming }) {
 
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
-      <div className={`max-w-[85%] rounded-2xl px-4 py-3 ${
+      <div className={`min-w-0 max-w-[90%] break-words rounded-xl px-3.5 py-2.5 ${
         isUser
-          ? 'bg-surface-900 text-white'
+          ? 'bg-brand-100 text-surface-900'
           : isError
-            ? 'bg-red-50 text-red-700 border border-red-200'
+            ? 'bg-danger-50 text-danger-700 border border-danger-200'
             : 'bg-surface-100 text-surface-800'
       }`}>
         {isUser ? (
           <p className="text-sm whitespace-pre-wrap">{message.content}</p>
         ) : (
-          <div className="text-sm prose prose-sm max-w-none prose-p:my-1 prose-ul:my-1 prose-li:my-0.5 prose-headings:my-2 prose-code:bg-surface-200 prose-code:px-1 prose-code:rounded">
+          <div className="chat-markdown text-sm leading-6">
             <ReactMarkdown>{message.content}</ReactMarkdown>
           </div>
         )}
+        {!!message.sources?.length && (
+          <div className="mt-3 border-t border-surface-200 pt-2">
+            <p className="mb-1 text-xs font-semibold text-surface-800">Repository sources</p>
+            <ol className="space-y-1 text-xs">
+              {message.sources.map(source => <li key={source.url}><a className="block break-all rounded-md border border-surface-200 bg-surface-paper px-2.5 py-2 font-mono text-brand-800 hover:underline" href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}
+            </ol>
+          </div>
+        )}
         {isStreaming && (
-          <span className="inline-block w-1.5 h-4 bg-surface-400 animate-pulse ml-0.5 align-middle rounded-full" />
+          <span aria-hidden="true" className="ml-1 inline-block h-4 w-0.5 bg-brand-500 align-middle" />
         )}
       </div>
     </div>
@@ -197,15 +190,18 @@ ChatMessage.propTypes = {
 /**
  * Main ChatPanel Component
  */
-function ChatPanel({ repoData }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(false);
+function ChatPanel({ repoData, active, draft }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingText, setStreamingText] = useState('');
-  const messagesEndRef = useRef(null);
-  const inputRef = useRef(null);
+  const scrollRef = useRef(null);
+  const request = useRef(null);
+
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (draft?.sha) setInput('What should I check in commit ' + draft.sha + '?');
+  }, [draft]);
 
   const smartSuggestions = useMemo(() => 
     generateSmartSuggestions(repoData), 
@@ -213,14 +209,9 @@ function ChatPanel({ repoData }) {
   );
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, streamingText]);
-
-  useEffect(() => {
-    if (isOpen && inputRef.current) {
-      inputRef.current.focus();
-    }
-  }, [isOpen]);
+    const scrollArea = scrollRef.current;
+    if (scrollArea) scrollArea.scrollTop = scrollArea.scrollHeight;
+  }, [messages, streamingText, active]);
 
   const handleSend = async (text) => {
     const messageText = text || input.trim();
@@ -232,34 +223,31 @@ function ChatPanel({ repoData }) {
     setInput('');
     setIsStreaming(true);
     setStreamingText('');
+    const controller = new AbortController();
+    request.current = controller;
 
     try {
-      const fullResponse = await sendChatMessage(
+      const result = await sendChatMessage(
         updatedMessages,
-        trimForChat(repoData),
+        repoData.meta.fullName || repoData.meta.owner + '/' + repoData.meta.name,
         (_chunk, accumulated) => {
           setStreamingText(accumulated);
-        }
+        },
+        controller.signal,
       );
 
-      setMessages(prev => [...prev, { role: 'assistant', content: fullResponse }]);
+      setMessages(prev => [...prev, { role: 'assistant', content: result.answer, sources: result.sources }]);
       setStreamingText('');
     } catch (error) {
-      setMessages(prev => [...prev, {
+      if (!controller.signal.aborted) setMessages(prev => [...prev, {
         role: 'assistant',
-        content: `Sorry, I encountered an error: ${error.message}`,
+        content: `The chat request failed. ${error.message}`,
         isError: true
       }]);
       setStreamingText('');
     } finally {
+      request.current = null;
       setIsStreaming(false);
-    }
-  };
-
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
     }
   };
 
@@ -267,184 +255,118 @@ function ChatPanel({ repoData }) {
     setMessages([]);
     setStreamingText('');
   };
-
-  // Floating button when closed
-  if (!isOpen) {
-    return (
-      <button
-        onClick={() => setIsOpen(true)}
-        className="fixed bottom-6 right-6 w-16 h-16 bg-slate-900 hover:bg-slate-800
-                   text-white rounded-2xl shadow-2xl flex items-center justify-center
-                   transition-all hover:scale-110 z-[9999] group border-2 border-slate-700"
-        style={{ boxShadow: '0 10px 40px rgba(0, 0, 0, 0.4)' }}
-        title="Ask respro"
-      >
-        <svg className="w-7 h-7 group-hover:scale-110 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-        </svg>
-        {/* Notification dot when there are blockers */}
-        {repoData.blockers?.length > 0 && (
-          <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 rounded-full text-[10px] font-bold flex items-center justify-center ring-2 ring-white">
-            {repoData.blockers.length}
-          </span>
-        )}
-      </button>
-    );
-  }
-
-  const panelWidth = isExpanded ? 'w-[600px]' : 'w-[380px]';
-  const panelHeight = isExpanded ? 'h-[600px]' : 'h-[500px]';
+  const latestSources = messages.findLast(message => message.sources?.length)?.sources ?? [];
 
   return (
-    <div className={`fixed bottom-6 right-6 ${panelWidth} ${panelHeight} bg-white rounded-2xl shadow-elevated
-                    border border-slate-200 flex flex-col z-[9999] transition-all duration-200`}>
-      {/* Header */}
-      <div className="px-4 py-3 bg-slate-900 text-white rounded-t-2xl flex items-center justify-between flex-shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                    d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-            </svg>
+    <div className="min-w-0 space-y-5">
+      <header>
+        <h1 className="page-title"><span className="lg:hidden">Ask respro</span><span className="hidden lg:inline">Repository assistant</span></h1>
+        <p className="mt-1.5 text-sm text-surface-600">Investigate the workspace with answers linked to GitHub data and exact revisions.</p>
+      </header>
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:gap-5">
+        <section aria-label="Repository chat" className="premium-card flex h-[min(38rem,70dvh)] min-h-[26rem] min-w-0 flex-col overflow-hidden">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-surface-200 px-4 py-2.5">
+            <h2 className="section-title">Conversation</h2>
+            {isStreaming ? (
+              <button type="button" className="btn-secondary" onClick={() => request.current?.abort()}>Stop response</button>
+            ) : messages.length > 0 && <button type="button" className="btn-ghost" onClick={clearChat}>Clear chat</button>}
           </div>
-          <div>
-            <h3 className="font-semibold text-sm text-white">Ask respro</h3>
-            <p className="text-xs text-slate-300">{repoData.meta?.name || 'Repository'}</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-1">
-          {messages.length > 0 && (
-            <button
-              onClick={clearChat}
-              className="p-2 hover:bg-white/10 rounded-lg transition-colors text-white"
-              title="Clear chat"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-              </svg>
-            </button>
-          )}
-          <button
-            onClick={() => setIsExpanded(!isExpanded)}
-            className="p-2 hover:bg-white/10 rounded-lg transition-colors text-white"
-            title={isExpanded ? "Collapse" : "Expand"}
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              {isExpanded ? (
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 9V4.5M9 9H4.5M9 9L3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25" />
-              ) : (
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-              )}
-            </svg>
-          </button>
-          <button
-            onClick={() => setIsOpen(false)}
-            className="p-2 hover:bg-white/10 rounded-lg transition-colors text-white"
-            title="Close"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-      </div>
 
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {/* Empty state with suggestions */}
-        {messages.length === 0 && !isStreaming && (
-          <div className="space-y-4">
-            <div className="text-center py-2">
-              <p className="text-sm text-surface-500">
-                Ask me anything about <span className="font-medium text-surface-700">{repoData.meta?.name}</span>
-              </p>
-            </div>
-            
-            {/* Smart suggestions grid */}
-            <div className="grid grid-cols-1 gap-2">
-              {smartSuggestions.map((suggestion, i) => (
-                <button
-                  key={i}
-                  onClick={() => handleSend(suggestion.text)}
-                  className="flex items-center gap-3 text-left text-sm px-3 py-2.5 rounded-xl
-                             bg-surface-50 hover:bg-surface-100 border border-surface-200
-                             hover:border-surface-300 transition-all group"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-surface-200 group-hover:bg-surface-300 flex items-center justify-center text-surface-600 transition-colors">
-                    <SuggestionIcon type={suggestion.icon} />
-                  </div>
-                  <span className="text-surface-700 group-hover:text-surface-900">{suggestion.text}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Message list */}
-        {messages.map((msg, i) => (
-          <ChatMessage key={i} message={msg} />
-        ))}
-
-        {/* Streaming response */}
-        {isStreaming && streamingText && (
-          <ChatMessage 
-            message={{ role: 'assistant', content: streamingText }} 
-            isStreaming={true}
-          />
-        )}
-
-        {/* Loading indicator */}
-        {isStreaming && !streamingText && (
-          <div className="flex justify-start">
-            <div className="rounded-2xl px-4 py-3 bg-surface-100">
-              <div className="flex items-center gap-2">
-                <div className="flex gap-1">
-                  <div className="w-2 h-2 bg-surface-400 rounded-full animate-bounce" />
-                  <div className="w-2 h-2 bg-surface-400 rounded-full animate-bounce" style={{ animationDelay: '0.15s' }} />
-                  <div className="w-2 h-2 bg-surface-400 rounded-full animate-bounce" style={{ animationDelay: '0.3s' }} />
+          <div ref={scrollRef} role="log" aria-label="Chat messages" className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
+            {/* Empty state with suggestions */}
+            {messages.length === 0 && !isStreaming && (
+              <div className="space-y-4">
+                <div className="py-1">
+                  <p className="text-sm text-surface-500">
+                    Ask about a commit, pull request, or file in this repository.
+                  </p>
                 </div>
-                <span className="text-xs text-surface-500">Thinking...</span>
+            
+                <div className="divide-y divide-surface-200 border-y border-surface-200">
+                  {smartSuggestions.map((suggestion, i) => (
+                    <button
+                      key={i}
+                      onClick={() => handleSend(suggestion.text)}
+                      className="group flex w-full items-center gap-3 px-1 py-3 text-left text-sm hover:bg-surface-100"
+                    >
+                      <div className="flex h-6 w-6 shrink-0 items-center justify-center text-brand-800">
+                        <SuggestionIcon type={suggestion.icon} />
+                      </div>
+                      <span className="text-surface-700 group-hover:text-surface-900">{suggestion.text}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
+
+            {/* Message list */}
+            {messages.map((msg, i) => (
+              <ChatMessage key={i} message={msg} />
+            ))}
+
+            {/* Streaming response */}
+            {isStreaming && streamingText && (
+              <div aria-hidden="true"><ChatMessage message={{ role: 'assistant', content: streamingText }} isStreaming /></div>
+            )}
+
+            {/* Loading indicator */}
+            {isStreaming && !streamingText && (
+              <div className="flex justify-start">
+                <div className="rounded-lg px-4 py-3 bg-surface-100">
+                  <div className="flex items-center gap-2">
+                    <span aria-hidden="true" className="h-3 w-3 animate-spin rounded-full border border-brand-300 border-t-brand-600" />
+                    <span className="text-xs text-surface-500">Writing a response…</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
           </div>
-        )}
 
-        <div ref={messagesEndRef} />
-      </div>
-
-      {/* Input area */}
-      <div className="p-3 border-t border-surface-200 flex-shrink-0 bg-surface-50 rounded-b-2xl">
-        <div className="flex gap-2">
-          <input
-            ref={inputRef}
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Ask a question..."
-            disabled={isStreaming}
-            className="input-primary flex-1 text-sm"
-          />
-          <button
-            onClick={() => handleSend()}
-            disabled={isStreaming || !input.trim()}
-            className="px-4 py-2.5 bg-brand-600 text-white rounded-xl hover:bg-brand-700
-                       disabled:bg-surface-300 disabled:cursor-not-allowed transition-colors
-                       flex items-center justify-center"
-          >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                    d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-            </svg>
-          </button>
-        </div>
+          {/* Input area */}
+          <form onSubmit={event => { event.preventDefault(); handleSend(); }} className="shrink-0 space-y-2 border-t border-surface-200 p-3 sm:p-4">
+              <label htmlFor="repository-question" className="block text-sm font-semibold">Ask about this repository</label>
+              <input
+                id="repository-question"
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                aria-label="Ask a question about this repository"
+                placeholder="Ask a question..."
+                maxLength={3500}
+                disabled={isStreaming}
+                className="input-primary min-w-0"
+              />
+              <button
+                type="submit"
+                disabled={isStreaming || !input.trim()}
+                className="btn-primary w-full"
+              >
+                Send question
+              </button>
+          </form>
+        </section>
+        <aside className="review-column space-y-4">
+          <div className="hidden lg:block"><BranchActivity repoData={repoData} /></div>
+          <section className="premium-card min-w-0 space-y-3 p-4 sm:p-5">
+            <h2 className="section-title">Repository sources</h2>
+            <div className="rounded-lg bg-surface-100 p-3 text-sm text-surface-700">
+              <p className="font-mono text-xs">GitHub snapshot</p>
+              <p className="mt-1 break-words text-xs">{[repoData.meta.defaultBranch, repositoryTime(repoData.fetchedAt)].filter(Boolean).join(' · ') || 'Snapshot timestamp unavailable'}</p>
+            </div>
+            {latestSources.length ? <ul className="space-y-2">
+              {latestSources.map(source => <li key={source.url}><a className="block break-words rounded-lg bg-surface-100 p-3 font-mono text-xs text-brand-800 hover:underline" href={source.url} target="_blank" rel="noreferrer">{source.title}</a></li>)}
+            </ul> : <p className="text-xs leading-5 text-surface-600">Citations from an answer will open the referenced revisions.</p>}
+          </section>
+        </aside>
       </div>
     </div>
   );
 }
 
 ChatPanel.propTypes = {
+  active: PropTypes.bool,
+  draft: PropTypes.shape({ sha: PropTypes.string }),
   repoData: PropTypes.shape({
     meta: PropTypes.object.isRequired,
     commits: PropTypes.array,

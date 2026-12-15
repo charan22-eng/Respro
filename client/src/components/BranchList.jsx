@@ -21,7 +21,7 @@ function BranchList({ branches }) {
   };
 
   return (
-    <div className="premium-card p-6">
+    <div className="premium-card min-w-0 p-4 sm:p-5">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-semibold text-surface-900">Branches</h3>
         <span className="text-sm text-surface-500">{branches.length} total</span>
@@ -34,13 +34,13 @@ function BranchList({ branches }) {
           {displayedBranches.map((branch) => (
             <div
               key={branch.name}
-              className={`flex items-center justify-between p-3 rounded-xl transition-all duration-200 ${
-                branch.isStale ? 'bg-red-50 border border-red-200' : 'bg-surface-50 hover:bg-surface-100'
+              className={`flex flex-wrap items-start justify-between gap-2 p-3 rounded-xl transition-colors ${
+                branch.isStale ? 'bg-danger-50 border border-danger-200' : 'bg-surface-50 hover:bg-surface-100'
               }`}
             >
-              <div className="flex items-center space-x-3">
+              <div className="flex min-w-0 items-start gap-2">
                 <svg
-                  className={`w-4 h-4 ${branch.isStale ? 'text-red-500' : 'text-surface-400'}`}
+                  className={`mt-0.5 h-4 w-4 shrink-0 ${branch.isStale ? 'text-danger-500' : 'text-surface-400'}`}
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -52,21 +52,21 @@ function BranchList({ branches }) {
                     d="M13 10V3L4 14h7v7l9-11h-7z"
                   />
                 </svg>
-                <div>
-                  <span className="font-medium text-surface-900">{branch.name}</span>
+                <div className="min-w-0">
+                  <span className="break-all text-sm font-medium text-surface-900">{branch.name}</span>
                   {branch.isStale && (
-                    <span className="ml-2 status-badge error">
+                    <span className="ml-2 status-badge bg-danger-100 text-danger-800">
                       Stale
                     </span>
                   )}
                   {branch.hasOpenPR && (
-                    <span className="ml-2 status-badge success">
+                    <span className="ml-2 status-badge bg-success-100 text-success-800">
                       Has PR
                     </span>
                   )}
                 </div>
               </div>
-              <div className="text-right">
+              <div className="min-w-0 break-all text-right">
                 <div className="text-sm text-surface-600">{formatDate(branch.lastCommitDate)}</div>
                 <div className="text-xs text-surface-400">{branch.lastCommitAuthor}</div>
               </div>

@@ -81,8 +81,8 @@ function ContributorList({ contributors, commits, owner, repo, onAnalyzeCommit }
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold" style={{ color: '#0f172a' }}>Contributors</h3>
-        <span className="text-sm" style={{ color: '#64748b' }}>{contributors.length} total</span>
+        <h3 className="text-lg font-semibold" style={{ color: 'var(--surface-900)' }}>Contributors</h3>
+        <span className="text-sm" style={{ color: 'var(--surface-500)' }}>{contributors.length} total</span>
       </div>
 
       {/* Search */}
@@ -92,14 +92,15 @@ function ContributorList({ contributors, commits, owner, repo, onAnalyzeCommit }
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search contributors..."
+            placeholder="Search contributors"
+            aria-label="Search contributors"
             className="input-primary text-sm py-2"
           />
         </div>
       )}
 
       {filtered.length === 0 ? (
-        <p className="text-sm" style={{ color: '#64748b' }}>
+        <p className="text-sm" style={{ color: 'var(--surface-500)' }}>
           {searchQuery ? 'No contributors match your search' : 'No contributors found'}
         </p>
       ) : (
@@ -114,12 +115,13 @@ function ContributorList({ contributors, commits, owner, repo, onAnalyzeCommit }
             const isLoading = loadingUser === contributor.login;
 
             return (
-              <div key={contributor.login} className="border border-slate-200 rounded-xl overflow-hidden">
+              <div key={contributor.login} className="border border-surface-200 rounded-xl overflow-hidden">
                 {/* Clickable contributor row */}
                 <button
                   onClick={() => handleExpand(contributor.login)}
-                  className={`w-full flex items-center justify-between p-3 text-left transition-all duration-200 ${
-                    isExpanded ? 'bg-blue-50' : 'hover:bg-slate-50'
+                  aria-expanded={isExpanded}
+                  className={`w-full flex items-center justify-between p-3 text-left transition-colors ${
+                    isExpanded ? 'bg-brand-50' : 'hover:bg-surface-50'
                   }`}
                 >
                   <div className="flex items-center space-x-3">
@@ -128,31 +130,31 @@ function ContributorList({ contributors, commits, owner, repo, onAnalyzeCommit }
                         <img 
                           src={contributor.avatarUrl} 
                           alt={contributor.login}
-                          className="w-9 h-9 rounded-full ring-2 ring-slate-100" 
+                          className="w-9 h-9 rounded-full ring-2 ring-surface-100"
                         />
                       ) : (
                         <div 
                           className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-semibold"
-                          style={{ background: '#e0e7ff', color: '#4338ca' }}
+                          style={{ background: 'var(--plum-100)', color: 'var(--plum-700)' }}
                         >
                           {contributor.login[0].toUpperCase()}
                         </div>
                       )}
                       {isActive && (
                         <div 
-                          className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white"
-                          style={{ background: '#10b981' }}
+                          className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-surface-paper"
+                          style={{ background: 'var(--success-500)' }}
                         />
                       )}
                     </div>
                     <div>
-                      <span className="font-medium text-sm" style={{ color: '#0f172a' }}>
+                      <span className="font-medium text-sm" style={{ color: 'var(--surface-900)' }}>
                         {contributor.login}
                       </span>
                       {isActive && (
                         <span 
                           className="ml-2 text-xs font-medium"
-                          style={{ color: '#059669' }}
+                          style={{ color: 'var(--success-600)' }}
                         >
                           {recentCommits} this week
                         </span>
@@ -162,13 +164,13 @@ function ContributorList({ contributors, commits, owner, repo, onAnalyzeCommit }
                   <div className="flex items-center space-x-2">
                     <span 
                       className="text-sm px-2 py-0.5 rounded-full"
-                      style={{ background: '#f1f5f9', color: '#64748b' }}
+                      style={{ background: 'var(--surface-100)', color: 'var(--surface-500)' }}
                     >
                       {contributor.totalCommits} commits
                     </span>
                     <svg 
                       className={`w-4 h-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
-                      style={{ color: '#94a3b8' }}
+                      style={{ color: 'var(--surface-400)' }}
                       fill="none" stroke="currentColor" viewBox="0 0 24 24"
                     >
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
@@ -178,9 +180,9 @@ function ContributorList({ contributors, commits, owner, repo, onAnalyzeCommit }
 
                 {/* Commit dropdown */}
                 {isExpanded && (
-                  <div className="border-t border-slate-100 bg-slate-50/50">
+                  <div className="border-t border-surface-100 bg-surface-50/50">
                     {isLoading && userCommits.length === 0 ? (
-                      <div className="px-4 py-4 flex items-center justify-center space-x-2" style={{ color: '#94a3b8' }}>
+                      <div className="px-4 py-4 flex items-center justify-center space-x-2" style={{ color: 'var(--surface-400)' }}>
                         <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
                           <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                           <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
@@ -188,32 +190,32 @@ function ContributorList({ contributors, commits, owner, repo, onAnalyzeCommit }
                         <span className="text-sm">Loading commits...</span>
                       </div>
                     ) : userCommits.length === 0 ? (
-                      <p className="px-4 py-4 text-sm text-center" style={{ color: '#94a3b8' }}>
+                      <p className="px-4 py-4 text-sm text-center" style={{ color: 'var(--surface-400)' }}>
                         No recent commits found
                       </p>
                     ) : (
-                      <div className="divide-y divide-slate-100">
+                      <div className="divide-y divide-surface-100">
                         {userCommits.map((commit) => (
                           <div 
                             key={commit.sha}
-                            className="px-4 py-3 hover:bg-white transition-colors"
+                            className="px-4 py-3 hover:bg-surface-paper transition-colors"
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center space-x-2 mb-1">
                                   <code 
                                     className="text-xs font-mono px-1.5 py-0.5 rounded"
-                                    style={{ background: '#e2e8f0', color: '#475569' }}
+                                    style={{ background: 'var(--surface-200)', color: 'var(--surface-600)' }}
                                   >
                                     {commit.sha.substring(0, 7)}
                                   </code>
-                                  <span className="text-xs" style={{ color: '#94a3b8' }}>
+                                  <span className="text-xs" style={{ color: 'var(--surface-400)' }}>
                                     {timeAgo(commit.date)}
                                   </span>
                                 </div>
                                 <p 
                                   className="text-sm truncate"
-                                  style={{ color: '#334155' }}
+                                  style={{ color: 'var(--surface-700)' }}
                                   title={commit.message}
                                 >
                                   {commit.message.length > 60
@@ -228,9 +230,9 @@ function ContributorList({ contributors, commits, owner, repo, onAnalyzeCommit }
                                   e.stopPropagation();
                                   handleSummarize(commit.sha);
                                 }}
-                                className="flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all hover:shadow-sm"
+                                className="flex-shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors hover:shadow-sm"
                                 style={{ 
-                                  background: 'linear-gradient(135deg, #3b82f6 0%, #6366f1 100%)',
+                                  background: 'var(--brand-600)',
                                   color: 'white'
                                 }}
                                 title="Analyze this commit"
@@ -254,7 +256,7 @@ function ContributorList({ contributors, commits, owner, repo, onAnalyzeCommit }
       )}
 
       {filtered.length > 10 && (
-        <p className="text-sm text-center" style={{ color: '#64748b' }}>
+        <p className="text-sm text-center" style={{ color: 'var(--surface-500)' }}>
           +{filtered.length - 10} more contributors
         </p>
       )}

@@ -1,252 +1,121 @@
-/**
- * Auth Routes
- * GitHub OAuth login, repo listing, and auto-webhook creation
- */
-
 import express from 'express';
-import crypto from 'crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { config } from '../config.js';
+import { githubRequest } from '../services/githubClient.js';
+import { asyncRoute, HttpError } from '../services/http.js';
+import { budget } from '../services/limits.js';
+import { sameToken, sealToken, userToken } from '../services/sessionService.js';
 
 const router = express.Router();
+const callbackUrl = config.publicUrl + '/api/auth/github/callback';
+const views = new Set(['overview', 'insights', 'activity', 'collaboration', 'tasks', 'team']);
 
-// Read env vars lazily (dotenv.config() runs after imports in index.js)
-function getClientId() { return process.env.GITHUB_CLIENT_ID; }
-function getClientSecret() { return process.env.GITHUB_CLIENT_SECRET; }
-function getClientUrl() { return process.env.CLIENT_URL || 'http://localhost:5173'; }
-
-// Generate a stable webhook secret if not set
-let webhookSecret = null;
-export function getWebhookSecret() {
-  if (webhookSecret) return webhookSecret;
-  webhookSecret = process.env.GITHUB_WEBHOOK_SECRET?.trim() || 'respro-webhook-' + crypto.randomBytes(8).toString('hex');
-  if (!process.env.GITHUB_WEBHOOK_SECRET?.trim()) {
-    process.env.GITHUB_WEBHOOK_SECRET = webhookSecret;
+function returnPath(value) {
+  if (typeof value !== 'string' || value.length > 300) return '/';
+  let url;
+  try {
+    url = new URL(value, config.clientUrl);
+  } catch {
+    return '/';
   }
-  return webhookSecret;
+  if (url.origin !== config.clientUrl || url.pathname !== '/') return '/';
+  const next = new URL('/', config.clientUrl);
+  const repo = url.searchParams.get('repo');
+  const view = url.searchParams.get('view');
+  if (repo && /^[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9._-]{1,100}$/i.test(repo)) next.searchParams.set('repo', repo);
+  if (views.has(view)) next.searchParams.set('view', view);
+  return next.pathname + next.search;
 }
 
-/**
- * GET /api/auth/github
- * Redirects user to GitHub OAuth authorization page
- */
-router.get('/auth/github', (req, res) => {
-  const clientId = getClientId();
-  if (!clientId) {
-    return res.status(500).json({ error: 'GitHub OAuth not configured (missing GITHUB_CLIENT_ID)' });
+function sessionAction(req, action) {
+  return new Promise((resolve, reject) => req.session[action](error => error ? reject(error) : resolve()));
+}
+
+router.get('/auth/github', budget('login', 12), (req, res) => {
+  if (!config.githubClientId || !config.githubClientSecret) {
+    throw new HttpError(503, 'GITHUB_LOGIN_UNCONFIGURED', 'GitHub sign-in is not configured.');
   }
-
-  const redirectUri = `${req.protocol}://${req.get('host')}/api/auth/github/callback`;
-  const scope = 'repo admin:repo_hook read:user';
-  const state = crypto.randomBytes(16).toString('hex');
-
-  req.session.oauthState = state;
-
-  const authUrl = `https://github.com/login/oauth/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent(scope)}&state=${state}`;
-
-  res.redirect(authUrl);
+  const state = randomBytes(32).toString('base64url');
+  const verifier = randomBytes(48).toString('base64url');
+  req.session.oauth = { state, verifier, expiresAt: Date.now() + 10 * 60 * 1000, returnTo: returnPath(req.query.return_to) };
+  const params = new URLSearchParams({
+    client_id: config.githubClientId,
+    redirect_uri: callbackUrl,
+    state,
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+  });
+  res.redirect('https://github.com/login/oauth/authorize?' + params);
 });
 
-/**
- * GET /api/auth/github/callback
- * Handles GitHub OAuth callback — exchanges code for token
- */
-router.get('/auth/github/callback', async (req, res) => {
+router.get('/auth/github/callback', budget('login-callback', 12), asyncRoute(async (req, res) => {
   const { code, state } = req.query;
-
-  if (!code) {
-    return res.redirect(`${getClientUrl()}?auth_error=no_code`);
+  const oauth = req.session.oauth;
+  delete req.session.oauth;
+  if (typeof code !== 'string' || !oauth || oauth.expiresAt < Date.now() || !sameToken(state, oauth.state)) {
+    return res.redirect(config.clientUrl + '/?auth_error=session_expired');
   }
-
-  // Verify state parameter
-  if (state !== req.session.oauthState) {
-    return res.redirect(`${getClientUrl()}?auth_error=invalid_state`);
-  }
-  delete req.session.oauthState;
-
+  await sessionAction(req, 'save');
   try {
-    // Exchange code for access token
-    const tokenResponse = await fetch('https://github.com/login/oauth/access_token', {
+    const response = await fetch('https://github.com/login/oauth/access_token', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
-        client_id: getClientId(),
-        client_secret: getClientSecret(),
-        code
-      })
+        client_id: config.githubClientId,
+        client_secret: config.githubClientSecret,
+        code, redirect_uri: callbackUrl, code_verifier: oauth.verifier,
+      }),
+      signal: AbortSignal.timeout(10000),
     });
-
-    const tokenData = await tokenResponse.json();
-
-    if (tokenData.error) {
-      console.error('OAuth token error:', tokenData.error_description);
-      return res.redirect(`${getClientUrl()}?auth_error=${tokenData.error}`);
-    }
-
-    const accessToken = tokenData.access_token;
-
-    // Fetch user info
-    const userResponse = await fetch('https://api.github.com/user', {
-      headers: {
-        'Authorization': `Bearer ${accessToken}`,
-        'Accept': 'application/vnd.github.v3+json',
-        'User-Agent': 'respro'
-      }
-    });
-
-    const userData = await userResponse.json();
-
-    // Store in session
-    req.session.githubToken = accessToken;
-    req.session.user = {
-      login: userData.login,
-      avatar_url: userData.avatar_url,
-      name: userData.name || userData.login,
-      id: userData.id
+    const grant = await response.json();
+    if (!response.ok || typeof grant.access_token !== 'string') throw new Error('GitHub did not accept the exchange');
+    const { data: account } = await githubRequest('/user', { token: grant.access_token });
+    if (!account.id || !account.login) throw new Error('GitHub account response is incomplete');
+    await sessionAction(req, 'regenerate');
+    req.session.user = { id: String(account.id), login: account.login, name: account.name, avatar_url: account.avatar_url };
+    req.session.csrfToken = randomBytes(32).toString('base64url');
+    req.session.githubCredential = {
+      token: sealToken(grant.access_token),
+      expiresAt: Math.min(Date.now() + config.sessionMaxAge, Date.now() + (grant.expires_in || config.sessionMaxAge / 1000) * 1000),
     };
-
-    console.log(`User ${userData.login} authenticated via GitHub OAuth`);
-
-    // Redirect to frontend
-    res.redirect(`${getClientUrl()}?auth=success`);
-
-  } catch (error) {
-    console.error('OAuth callback error:', error.message);
-    res.redirect(`${getClientUrl()}?auth_error=server_error`);
+    await sessionAction(req, 'save');
+    res.redirect(config.clientUrl + (oauth.returnTo || '/'));
+  } catch {
+    res.redirect(config.clientUrl + '/?auth_error=github_exchange');
   }
-});
+}));
 
-/**
- * GET /api/auth/user
- * Returns the currently authenticated user or null
- */
 router.get('/auth/user', (req, res) => {
-  if (req.session?.user && req.session?.githubToken) {
-    return res.json({ user: req.session.user, authenticated: true });
-  }
-  res.json({ user: null, authenticated: false });
-});
-
-/**
- * GET /api/auth/repos
- * Lists the authenticated user's repositories
- */
-router.get('/auth/repos', async (req, res) => {
-  if (!req.session?.githubToken) {
-    return res.status(401).json({ error: 'Not authenticated', code: 'UNAUTHORIZED' });
-  }
-
-  try {
-    const response = await fetch('https://api.github.com/user/repos?sort=updated&per_page=50&type=all', {
-      headers: {
-        'Authorization': `Bearer ${req.session.githubToken}`,
-        'Accept': 'application/vnd.github.v3+json',
-        'User-Agent': 'respro'
-      }
-    });
-
-    if (!response.ok) {
-      throw new Error(`GitHub API error: ${response.status}`);
-    }
-
-    const repos = await response.json();
-
-    const simplified = repos.map(repo => ({
-      fullName: repo.full_name,
-      name: repo.name,
-      owner: repo.owner.login,
-      description: repo.description,
-      private: repo.private,
-      language: repo.language,
-      stars: repo.stargazers_count,
-      updatedAt: repo.updated_at
-    }));
-
-    res.json(simplified);
-
-  } catch (error) {
-    console.error('Error fetching repos:', error.message);
-    res.status(500).json({ error: 'Failed to fetch repositories' });
-  }
-});
-
-/**
- * POST /api/auth/webhook
- * Creates a webhook on the specified repository automatically
- */
-router.post('/auth/webhook', async (req, res) => {
-  if (!req.session?.githubToken) {
-    return res.status(401).json({ error: 'Not authenticated', code: 'UNAUTHORIZED' });
-  }
-
-  const { owner, repo } = req.body;
-  if (!owner || !repo) {
-    return res.status(400).json({ error: 'Missing owner or repo' });
-  }
-
-  // Determine the webhook URL — use server's public URL if available
-  const serverUrl = process.env.WEBHOOK_URL || `${req.protocol}://${req.get('host')}`;
-  const webhookUrl = `${serverUrl}/api/webhook/${owner}/${repo}`;
-
-  try {
-    const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/hooks`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${req.session.githubToken}`,
-        'Accept': 'application/vnd.github.v3+json',
-        'User-Agent': 'respro',
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        name: 'web',
-        active: true,
-        events: ['push', 'pull_request', 'create'],
-        config: {
-          url: webhookUrl,
-          content_type: 'json',
-          secret: getWebhookSecret(),
-          insecure_ssl: '0'
-        }
-      })
-    });
-
-    if (response.status === 422) {
-      // Webhook already exists — that's fine
-      console.log(`Webhook already exists for ${owner}/${repo}`);
-      return res.json({ success: true, message: 'Webhook already exists', webhookUrl });
-    }
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.message || `GitHub API error: ${response.status}`);
-    }
-
-    const hook = await response.json();
-    console.log(`Webhook created for ${owner}/${repo} (id: ${hook.id})`);
-
-    res.json({ success: true, webhookId: hook.id, webhookUrl });
-
-  } catch (error) {
-    console.error(`Failed to create webhook for ${owner}/${repo}:`, error.message);
-    // Don't fail the request — webhook creation is non-critical
-    res.json({ success: false, error: error.message, webhookUrl });
-  }
-});
-
-/**
- * POST /api/auth/logout
- * Destroys the session
- */
-router.post('/auth/logout', (req, res) => {
-  const user = req.session?.user?.login;
-  req.session.destroy((err) => {
-    if (err) {
-      return res.status(500).json({ error: 'Failed to logout' });
-    }
-    console.log(`User ${user} logged out`);
-    res.json({ success: true });
+  const user = req.session.user || null;
+  const installUrl = config.appSlug ? 'https://github.com/apps/' + encodeURIComponent(config.appSlug) + '/installations/new' : null;
+  res.json({
+    authenticated: Boolean(user),
+    user,
+    csrfToken: user ? req.session.csrfToken : null,
+    installUrl,
+    githubAppConfigured: config.appEnabled,
   });
 });
+
+router.get('/auth/repos', budget('list-repos', 20), asyncRoute(async (req, res) => {
+  const token = userToken(req);
+  if (!token) throw new HttpError(401, 'SIGN_IN_REQUIRED', 'Sign in with GitHub to list your repositories.');
+  const page = Number(req.query.page || 1);
+  if (!Number.isInteger(page) || page < 1 || page > 100) throw new HttpError(400, 'INVALID_PAGE', 'Choose a repository page from 1 to 100.');
+  const { data, headers } = await githubRequest('/user/repos?sort=updated&per_page=50&page=' + page, { token });
+  res.json({
+    repositories: data.map(repo => ({
+      id: String(repo.id), owner: repo.owner.login, name: repo.name, fullName: repo.full_name,
+      description: repo.description, private: repo.private, language: repo.language, stars: repo.stargazers_count,
+    })),
+    nextPage: page < 100 && headers.get('link')?.includes('rel="next"') ? page + 1 : null,
+  });
+}));
+
+router.post('/auth/logout', asyncRoute(async (req, res) => {
+  await sessionAction(req, 'destroy');
+  res.clearCookie('respro.sid', { httpOnly: true, secure: config.production, sameSite: 'lax' });
+  res.json({ success: true });
+}));
 
 export default router;
