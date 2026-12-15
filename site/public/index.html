@@ -4,9 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#e8eee3">
-    <meta name="description" content="Download the latest release of Respro, the open-source GitHub workspace for code review, repository activity and AI-assisted exploration.">
+    <meta name="description" content="Download Respro, the open-source workspace for GitHub commits, pull requests, delivery metrics, tasks and AI-assisted code exploration.">
     <meta property="og:title" content="Respro — Review the repo, faster.">
-    <meta property="og:description" content="Get the latest Respro release and start exploring your GitHub repositories.">
+    <meta property="og:description" content="Download the latest Respro release and explore your GitHub repositories.">
     <meta property="og:type" content="website">
     <title>Download Respro — Review the repo, faster.</title>
     <link rel="icon" href="./favicon.png" type="image/png">
@@ -14,60 +14,121 @@
     <script type="module" src="./release.js"></script>
   </head>
   <body>
-    <header class="header">
-      <div class="frame header-inner">
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="header" id="top">
+      <nav class="frame header-inner" aria-label="Main navigation">
         <a class="wordmark" href="./" aria-label="Respro download page"><span class="mark" aria-hidden="true"></span>Respro</a>
-        <a class="github" href="https://github.com/charan22-eng/Respro">GitHub <span aria-hidden="true">↗︎</span></a>
-      </div>
+        <div class="navigation">
+          <a href="#download">Download</a>
+          <a href="#install">Install</a>
+          <a href="#features">Features</a>
+          <a href="#requirements">Requirements</a>
+        </div>
+        <a class="button filled github" href="https://github.com/charan22-eng/Respro">GitHub <span aria-hidden="true">↗︎</span></a>
+      </nav>
     </header>
-    <main>
+    <main id="main">
       <section class="frame hero" aria-labelledby="hero-title">
-        <div class="hero-copy">
-          <a class="release" data-release href="https://github.com/charan22-eng/Respro/releases/latest">
-            <span class="release-dot" aria-hidden="true"></span>
-            <span data-version>Latest release</span>
+        <div>
+          <a class="release-badge" data-latest-notes href="https://github.com/charan22-eng/Respro/releases/latest">
+            <span aria-hidden="true"></span><span data-latest-badge>Latest release</span>
           </a>
           <h1 id="hero-title">Review the<br><strong>repo, faster.</strong></h1>
-          <p class="intro">Respro is an open-source workspace for GitHub. Browse commit history, prioritize pull requests, and ask AI questions about your code.</p>
+          <p class="intro">Respro is an open-source workspace for GitHub teams. Browse commits, pull requests, delivery metrics, and tasks in one place, and ask questions about your code.</p>
           <div class="actions">
-            <a class="download" data-download href="https://github.com/charan22-eng/Respro/releases/latest">
-              <span data-download-label>Get the latest release</span>
-              <span class="download-arrow" aria-hidden="true">↓</span>
-            </a>
-            <a class="setup" href="https://github.com/charan22-eng/Respro#local-development">Setup guide <span aria-hidden="true">↗︎</span></a>
+            <a class="button filled" data-latest-picker href="#download"><span data-hero-label>Download Respro</span> <span aria-hidden="true">↓</span></a>
+            <a class="button outlined" href="#install">How to run it</a>
           </div>
-          <p class="requirements">Source code · Node.js 24+ · Git 2.38+</p>
         </div>
-        <figure class="product">
-          <div class="product-window">
-            <div class="product-title"><span aria-hidden="true"></span> Repository assistant</div>
-            <img src="./workspace.webp" width="1440" height="900" alt="Respro answering a question about its GitHub README with a local Ollama model.">
-          </div>
-          <figcaption>Ask about a repository and check the sources behind the answer.</figcaption>
-        </figure>
+        <aside class="tag-card" aria-label="Latest release summary">
+          <p>Release tag</p>
+          <strong data-card-tag>Latest</strong>
+          <span data-card-title>Stable release</span>
+          <small>MIT licensed · source archive</small>
+        </aside>
       </section>
-      <section class="frame highlights" aria-label="What Respro does">
-        <article>
-          <h2>Follow the changes</h2>
-          <p>Trace commits across branches and open the exact revision on GitHub.</p>
-        </article>
-        <article>
-          <h2>Review what matters</h2>
-          <p>Find pull requests awaiting review and inspect confirmed merge conflicts.</p>
-        </article>
-        <article>
-          <h2>Choose your model</h2>
-          <p>Ask about a repository with Ollama, OpenAI, Gemini, or Claude.</p>
-        </article>
+      <div class="ticker" aria-label="Respro capabilities">
+        <ul class="ticker-track">
+          <li>Ask Respro</li><li>Slack digests</li><li>CSV export</li><li>GitHub Issues</li><li>Projects</li><li>MIT licensed</li><li>Commits</li><li>Pull requests</li><li>Merge checks</li>
+        </ul>
+      </div>
+      <section class="frame section download-section" id="download" aria-labelledby="download-title">
+        <p class="eyebrow">Download</p>
+        <h2 id="download-title">Pick a version. Grab the source.</h2>
+        <div class="release-layout">
+          <div class="release-chooser" data-choices role="group" aria-label="Choose a release" hidden></div>
+          <article class="release-panel" aria-labelledby="release-title">
+            <p class="eyebrow" data-selection-label>Latest release</p>
+            <h3 id="release-title" data-selection-title>Respro source code</h3>
+            <ul class="release-highlights" data-highlights hidden></ul>
+            <div class="actions">
+              <a class="button filled" data-selected-zip href="https://github.com/charan22-eng/Respro/releases/latest"><span data-zip-label>Open latest release</span> <span aria-hidden="true">↓</span></a>
+              <a class="button outlined" data-selected-tar href="https://github.com/charan22-eng/Respro/releases/latest" hidden>.tar.gz</a>
+              <a class="button outlined" data-selected-notes href="https://github.com/charan22-eng/Respro/releases/latest">Release notes <span aria-hidden="true">↗︎</span></a>
+            </div>
+            <p class="archive-note">Extract the source archive, then follow the steps below to run Respro.</p>
+            <p class="visually-hidden" data-selection-status role="status"></p>
+          </article>
+        </div>
+      </section>
+      <section class="frame section" id="install" aria-labelledby="install-title">
+        <p class="eyebrow">Install</p>
+        <h2 id="install-title">Four commands to a running workspace.</h2>
+        <div class="terminal">
+          <div class="terminal-header">
+            <span class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span>respro — terminal</span>
+            <button type="button" data-copy hidden>Copy commands</button>
+          </div>
+          <div class="terminal-commands">
+            <p># 1. Unzip the download, then run these from the project folder</p>
+            <pre><code data-first-command>npm ci --prefix server
+npm ci --prefix client
+npm run dev --prefix server</code></pre>
+            <p># 2. In a second terminal, run this from the same folder</p>
+            <pre><code data-second-command>npm run dev --prefix client</code></pre>
+            <p class="terminal-link">Open <a href="http://localhost:5173">localhost:5173</a> once both servers are running.</p>
+          </div>
+        </div>
+        <p class="visually-hidden" data-copy-status role="status"></p>
+      </section>
+      <section class="frame section features" id="features" aria-labelledby="features-title">
+        <p class="eyebrow">What’s inside</p>
+        <h2 id="features-title">Everything your team checks daily, one tab.</h2>
+        <div class="feature-grid">
+          <article class="feature wide">
+            <span class="feature-icon branch-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+            <div><h3>Commit history &amp; PR review</h3><p>Walk through commits and check pull requests for merge conflicts and file overlap before merging.</p></div>
+          </article>
+          <article class="feature">
+            <span class="feature-icon board-icon" aria-hidden="true"></span>
+            <div><h3>Task board</h3><p>Track tasks with GitHub Issues and Projects, and export review metrics as CSV.</p></div>
+          </article>
+          <article class="feature">
+            <span class="feature-icon chat-icon" aria-hidden="true"></span>
+            <div><h3>Ask Respro</h3><p>Get answers from the built-in guide or use Ollama, OpenAI, Gemini, or Claude.</p></div>
+          </article>
+          <article class="feature wide">
+            <span class="feature-icon sources-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <div><h3>Source-backed answers</h3><p>Follow references to the exact files behind repository answers. Preview Slack digests to keep the team in the loop.</p></div>
+          </article>
+        </div>
+        <dl class="requirements" id="requirements" aria-label="Requirements and license">
+          <div><dt>Node.js, with npm</dt><dd>24+</dd></div>
+          <div><dt>Git</dt><dd>2.38+</dd></div>
+          <div><dt>License. Public repos need no sign-in.</dt><dd>MIT</dd></div>
+        </dl>
       </section>
     </main>
     <footer class="footer">
-      <div class="frame footer-inner">
-        <a class="wordmark" href="./"><span class="mark" aria-hidden="true"></span>Respro</a>
-        <nav aria-label="Project links">
-          <a data-release href="https://github.com/charan22-eng/Respro/releases/latest">Release notes</a>
-          <a href="https://github.com/charan22-eng/Respro/issues">Report an issue</a>
-        </nav>
+      <div class="frame">
+        <p class="eyebrow">Ready</p>
+        <h2>Download Respro and open your first repo today.</h2>
+        <a class="button accent" data-footer-zip href="https://github.com/charan22-eng/Respro/releases/latest"><span data-footer-label>Get the latest release</span> <span aria-hidden="true">↓</span></a>
+        <div class="footer-end">
+          <span>Respro · MIT</span>
+          <a href="https://github.com/charan22-eng/Respro/releases">All releases on GitHub <span aria-hidden="true">↗︎</span></a>
+        </div>
       </div>
     </footer>
   </body>
