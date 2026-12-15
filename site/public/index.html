@@ -3,14 +3,16 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#e8eee3">
+    <meta name="theme-color" content="#e9efe4">
     <meta name="description" content="Download Respro, the open-source workspace for GitHub commits, pull requests, delivery metrics, tasks and AI-assisted code exploration.">
     <meta property="og:title" content="Respro — Review the repo, faster.">
     <meta property="og:description" content="Download the latest Respro release and explore your GitHub repositories.">
     <meta property="og:type" content="website">
     <title>Download Respro — Review the repo, faster.</title>
     <link rel="icon" href="./favicon.png" type="image/png">
+    <link rel="preload" as="font" type="font/woff2" href="./bricolage-grotesque.woff2" crossorigin>
     <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./motion.js"></script>
     <script type="module" src="./release.js"></script>
   </head>
   <body>
@@ -33,8 +35,8 @@
           <a class="release-badge" data-latest-notes href="https://github.com/charan22-eng/Respro/releases/latest">
             <span aria-hidden="true"></span><span data-latest-badge>Latest release</span>
           </a>
-          <h1 id="hero-title">Review the<br><strong>repo, faster.</strong></h1>
-          <p class="intro">Respro is an open-source workspace for GitHub teams. Browse commits, pull requests, delivery metrics, and tasks in one place, and ask questions about your code.</p>
+          <h1 id="hero-title"><span><b>Review the</b></span> <span><b>repo, faster.</b></span></h1>
+          <p class="intro">Respro is an open-source workspace for GitHub teams. See commits, pull requests, delivery metrics and tasks in one place, with an assistant that answers from your code.</p>
           <div class="actions">
             <a class="button filled" data-latest-picker href="#download"><span data-hero-label>Download Respro</span> <span aria-hidden="true">↓</span></a>
             <a class="button outlined" href="#install">How to run it</a>
@@ -47,10 +49,13 @@
           <small>MIT licensed · source archive</small>
         </aside>
       </section>
-      <div class="ticker" aria-label="Respro capabilities">
-        <ul class="ticker-track">
-          <li>Ask Respro</li><li>Slack digests</li><li>CSV export</li><li>GitHub Issues</li><li>Projects</li><li>MIT licensed</li><li>Commits</li><li>Pull requests</li><li>Merge checks</li>
-        </ul>
+      <div class="ticker">
+        <div class="ticker-track">
+          <ul aria-label="Respro capabilities">
+            <li>commits</li><li>pull requests</li><li>merge checks</li><li>task board</li><li>Ask Respro</li><li>Slack digests</li><li>CSV export</li><li>GitHub Issues</li><li>Projects</li><li>MIT licensed</li>
+          </ul>
+        </div>
+        <button type="button" class="ticker-toggle" aria-label="Pause ticker" hidden></button>
       </div>
       <section class="frame section download-section" id="download" aria-labelledby="download-title">
         <p class="eyebrow">Download</p>
@@ -81,12 +86,12 @@
             <button type="button" data-copy hidden>Copy commands</button>
           </div>
           <div class="terminal-commands">
-            <p># 1. Unzip the download, then run these from the project folder</p>
-            <pre><code data-first-command>npm ci --prefix server
-npm ci --prefix client
-npm run dev --prefix server</code></pre>
-            <p># 2. In a second terminal, run this from the same folder</p>
-            <pre><code data-second-command>npm run dev --prefix client</code></pre>
+            <p># 1. Unzip the download, then from the project folder</p>
+            <pre><code data-first-command><span>npm ci --prefix server</span>
+<span>npm ci --prefix client</span>
+<span>npm run dev --prefix server</span></code></pre>
+            <p># 2. In a second terminal</p>
+            <pre><code data-second-command><span>npm run dev --prefix client</span></code></pre>
             <p class="terminal-link">Open <a href="http://localhost:5173">localhost:5173</a> once both servers are running.</p>
           </div>
         </div>

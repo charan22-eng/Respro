@@ -56,7 +56,7 @@ function showReleases(latest, history) {
 
   function choose(tag, announce = false) {
     const release = releases.get(tag);
-    if (!release) return;
+    if (!release || buttons.get(tag).getAttribute('aria-pressed') === 'true') return;
     for (const [version, button] of buttons) button.setAttribute('aria-pressed', String(tag === version));
     select('[data-selection-label]').textContent = latest
       ? (tag === latest ? 'Latest release' : 'Previous release')
@@ -76,7 +76,15 @@ function showReleases(latest, history) {
     tar.hidden = false;
     releaseNotes.href = notes(tag);
     releaseNotes.setAttribute('aria-label', `Read release notes for Respro ${tag}`);
-    if (announce) select('[data-selection-status]').textContent = `Showing Respro ${tag}`;
+    if (announce) {
+      select('[data-selection-status]').textContent = `Showing Respro ${tag}`;
+      if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+        select('.release-panel').animate?.([
+          { opacity: 0, transform: 'translateX(24px)' },
+          { opacity: 1, transform: 'translateX(0)' },
+        ], { duration: 500, easing: 'ease' });
+      }
+    }
   }
 
   choices.replaceChildren(...ordered.map(tag => {
