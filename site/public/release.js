@@ -3,16 +3,13 @@ const github = `https://github.com/${repository}`;
 
 async function showLatestRelease() {
   try {
-    const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`, {
-      headers: { Accept: 'application/vnd.github+json' },
-      cache: 'no-cache',
-      signal: AbortSignal.timeout(3500),
+    const response = await fetch('/api/latest', {
+      signal: AbortSignal.timeout(6500),
     });
     if (!response.ok) return;
 
-    const release = await response.json();
-    const tag = release.tag_name;
-    if (release.draft || release.prerelease || typeof tag !== 'string' || !/^[a-z0-9][a-z0-9._/-]{0,127}$/i.test(tag)) return;
+    const { tag } = await response.json();
+    if (typeof tag !== 'string' || !/^[a-z0-9][a-z0-9._/-]{0,127}$/i.test(tag)) return;
 
     const encodedTag = encodeURIComponent(tag);
     const releaseUrl = `${github}/releases/tag/${encodedTag}`;
