@@ -1,5 +1,4 @@
-
-# respro
+# Respro
 
 respro gives GitHub teams a workspace for repository activity, pull request review, merge forecasts, delivery metrics, AI-assisted investigation, and PR-linked tasks.
 
@@ -8,6 +7,18 @@ respro gives GitHub teams a workspace for repository activity, pull request revi
 - **Team operations** brings together review triage, 30-day observed delivery metrics, CSV export, Slack digest previews, issue creation, GitHub Projects, integration settings, audit events, and background job history.
 - **Tasks** are available to authorized GitHub collaborators and use versioned writes and UTC deadlines.
 - **Ask respro** answers questions about the website and open repository. Choose the built-in guide, an installed Ollama chat model, OpenAI, Google Gemini or Anthropic Claude.
+
+## Review a possible merge conflict
+
+[Get Respro](https://respro-download.vercel.app/) · [Run the tests](#verification) · [Deployment guide](docs/production.md)
+
+Two branches may edit the same file without touching the same lines. Open a repository with overlapping pull requests and compare the file overlap with the trial merge result under **Collaboration**.
+
+- **Overlap** tells the reviewer where two changes meet.
+- **A reproduced conflict** means Git could not combine the tested revisions cleanly.
+- **A clean merge** still needs tests and a code review. Git cannot tell whether the combined behavior is correct.
+
+The comparison applies to the revisions tested. Recheck after either branch changes.
 
 ## Local development
 
