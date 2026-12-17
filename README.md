@@ -66,3 +66,11 @@ Use the [production runbook](docs/production.md) for GitHub App permissions, rev
 ## License
 
 MIT
+
+## When a merge forecast goes stale
+
+Suppose PR #12 and PR #18 both edit the same file. A new commit on #18 can remove that overlap without changing #12. Respro checks each recorded peer against the latest stored pull requests when rendering the team report. If #18 changes revision, closes, becomes a draft or switches target branch, its old overlap disappears. A Git conflict between #12 and its unchanged base remains visible.
+
+A new peer or a changed peer that previously shared no files also makes coverage partial. Comparisons scan up to six peers and display up to twelve shared paths per peer. Partial results call for manual review. The file cache requires both commit IDs. Freshness depends on GitHub events and synchronization.
+
+Run `node --test server/test/forecastCoverage.test.js` from the repo root to exercise these transitions without GitHub credentials.

@@ -1,3 +1,4 @@
+import { currentForecast, eligiblePeer, sameRevision } from './forecastCoverage.js';
 import { createHash } from 'node:crypto';
 import { config } from '../config.js';
 import { githubData, githubRepoPath } from './githubClient.js';
@@ -33,10 +34,10 @@ export async function queueRisk(repository, pr, unique = pr.headSha + ':' + pr.b
 
 async function pullFiles(repo, pr, signal, progress) {
   const previous = await readRecord('pull-files', String(pr.number));
-  if (previous?.sha === pr.headSha) return previous;
+  if (sameRevision(pr, previous)) return previous;
   const result = await fetchPages(githubRepoPath(repo.owner, repo.name) + '/pulls/' + validNumber(pr.number) + '/files', repo.token, { maxPages: 2, signal });
   const files = [...new Set(result.items.flatMap(file => [file.filename, file.previous_filename]).filter(Boolean))];
-  const value = { files, sha: pr.headSha, sampled: result.partial };
+  const value = { files, headSha: pr.headSha, baseSha: pr.baseSha, sampled: result.partial };
   if (progress) await progress();
   await saveRecord('pull-files', String(pr.number), value);
   return value;
@@ -80,8 +81,9 @@ export async function runRisk(repo, number, signal, job) {
 
   const files = await pullFiles(repo, pr, signal, () => assertLease(job));
   const candidates = (await listRecords('pull', 120))
-    .filter(candidate => candidate.number !== pr.number && candidate.state === 'open' && candidate.baseBranch === pr.baseBranch);
+    .filter(candidate => eligiblePeer(pr, candidate));
   const overlaps = [];
+  const scannedPeers = [];
   const changed = new Set(files.files);
   let partial = files.sampled || candidates.length > 6;
   for (const candidate of candidates.slice(0, 6)) {
@@ -89,6 +91,8 @@ export async function runRisk(repo, number, signal, job) {
       const other = await pullFiles(repo, candidate, signal, () => assertLease(job));
       partial ||= other.sampled;
       const touching = other.files.filter(filename => changed.has(filename));
+      scannedPeers.push({ number: candidate.number, baseSha: candidate.baseSha, headSha: candidate.headSha });
+      if (touching.length > 12) partial = true;
       if (touching.length) overlaps.push({ number: candidate.number, author: candidate.author, headSha: candidate.headSha, files: touching.slice(0, 12) });
     } catch (error) {
       if (signal.aborted || [429, 503].includes(error.status)) throw error;
@@ -100,6 +104,7 @@ export async function runRisk(repo, number, signal, job) {
   await assertLease(job);
   const risk = {
     number: pr.number, title: pr.title, author: pr.author, baseSha: pr.baseSha, headSha: pr.headSha,
+    baseBranch: pr.baseBranch, scannedPeers,
     mergeState: merge.state, conflictedFiles: merge.files, overlaps, coverage: partial ? 'partial' : 'current',
     checkedAt: new Date().toISOString(),
     fingerprint: digest([pr.number, pr.baseSha, pr.headSha, overlaps.map(item => [item.number, item.headSha])]),
@@ -130,7 +135,7 @@ export async function teamReport(repository) {
   const reviewByPr = new Map(reviews.map(review => [review.number, review]));
   const open = [...combined.values()].filter(pr => pr.state === 'open').map(pr => {
     const risk = riskByPr.get(pr.number);
-    const forecast = risk?.headSha === pr.headSha && risk?.baseSha === pr.baseSha ? risk : null;
+    const forecast = currentForecast(pr, risk, combined);
     const hoursOpen = Math.max(0, Math.floor((Date.now() - Date.parse(pr.createdAt)) / 3600000));
     return {
       ...pr, hoursOpen, forecast, reviewedAt: reviewByPr.get(pr.number)?.firstReviewAt,

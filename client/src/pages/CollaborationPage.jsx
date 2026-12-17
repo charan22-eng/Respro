@@ -72,8 +72,8 @@ function CollaborationPage({ repoData, workspaceKey, onAnalyzeCommit, playbookRe
             </section>}
             {review.isError && <p role="alert" className="rounded-lg bg-danger-50 p-3 text-sm text-danger-800">{review.error.message}</p>}
             {data && !collisions.length && <section className="premium-card space-y-2 p-5">
-              <h2 className="section-title">{data.coverage === 'not_analyzed' ? 'No pull requests analyzed yet' : 'No collisions in the completed forecasts'}</h2>
-              <p className="text-sm text-surface-600">{data.coverage === 'not_analyzed' ? 'Connect the GitHub App and queue a forecast from Team operations.' : 'Completed forecasts found no conflicts or shared files.'}</p>
+              <h2 className="section-title">{data.coverage === 'not_analyzed' ? 'No pull requests analyzed yet' : data.coverage === 'partial' ? 'Collision checks are incomplete' : 'No collisions in the completed forecasts'}</h2>
+              <p className="text-sm text-surface-600">{data.coverage === 'not_analyzed' ? 'Connect the GitHub App and queue a forecast from Team operations.' : data.coverage === 'partial' ? 'Some comparisons are missing, outdated or sampled. Review changed files and rerun forecasts from Team operations.' : 'Completed forecasts found no conflicts or shared files.'}</p>
               {onOpenQueue && <button type="button" className="btn-secondary" onClick={onOpenQueue}>Open review queue</button>}
             </section>}
             {collisions.map((collision, index) => {
