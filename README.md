@@ -8,6 +8,8 @@ respro gives GitHub teams a workspace for repository activity, pull request revi
 - **Tasks** are available to authorized GitHub collaborators and use versioned writes and UTC deadlines.
 - **Ask respro** answers questions about the website and open repository. Choose the built-in guide, an installed Ollama chat model, OpenAI, Google Gemini or Anthropic Claude.
 
+[Historical merge benchmark](docs/merge-benchmark.md) · Respro agreed with Git on 100 Flask merge replays. A shared-file check raised 11 false alarms across those same pairs.
+
 ## Review a possible merge conflict
 
 [Get Respro](https://respro-download.vercel.app/) · [Run the tests](#verification) · [Deployment guide](docs/production.md)
