@@ -40,6 +40,17 @@ git clone --bare --single-branch --no-tags https://github.com/pallets/click.git 
 node server/scripts/merge-benchmark.js ../click-history.git 656c391b60c93f2cb052967f7e9c66a8d678900d 30 > click-replay.json
 ```
 
+## How long did the trial merge take?
+
+| Project | Pairs | Median (ms) | p95 (ms) | Maximum (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Flask | 100 | 64.231 | 123.027 | 179.428 |
+| Click | 30 | 68.731 | 115.599 | 125.720 |
+
+Each pair ran once in sequence on Windows with Node 24 and Git 2.56.0. The timer starts immediately before the call to `inspectMerge` and ends after it returns, including the Git subprocess and output parsing. It excludes fetching, checkout, the separate validation merge, queueing and network latency. The prior checkout can warm the filesystem cache. Treat these as workstation measurements.
+
+Both JSON files include each elapsed time in `inspectMs`. Tests recompute the nearest-rank percentiles and both confusion matrices from those rows. All 130 decisions matched the earlier untimed run.
+
 ## Limits
 
 Git 2.56.0 on Windows produced the recorded results. Both merge methods use Git's own machinery. This measures agreement for specific commits from Flask and Click. It cannot establish the original GitHub review state, predict future pushes, detect semantic bugs or generalize to all repositories. Squash merges and abandoned changes are absent from this sample.

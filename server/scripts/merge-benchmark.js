@@ -24,6 +24,14 @@ export function summarize(rows) {
     precision: ratio(tp, tp + fp), recall: ratio(tp, tp + fn), exactFileSets };
 }
 
+export function latency(rows) {
+  const times = rows.map(row => row.inspectMs).sort((a, b) => a - b);
+  if (!times.length || times.some(t => !Number.isFinite(t) || t < 0))
+    throw new Error('Expected non-negative merge timings');
+  const percentile = q => times[Math.ceil(q * times.length) - 1];
+  return { count: times.length, p50: percentile(0.5), p95: percentile(0.95), max: times.at(-1) };
+}
+
 function compareOverlap(rows, git) {
   const paths = (a, b) => git('diff', '--no-ext-diff', '--no-textconv', '--no-renames',
     '--name-only', '-z', '--merge-base', a, b, '--').split('\0').filter(Boolean);
@@ -55,7 +63,9 @@ export async function benchmark(source, revision, limit) {
     for (const pair of pairs) {
       const [commit, base, head] = pair.split(' ');
       git('checkout', '--force', '--detach', base);
+      const start = performance.now();
       const forecast = await inspectMerge(cwd, base, head);
+      const inspectMs = +(performance.now() - start).toFixed(3);
       let reference = 'clean', conflicts = [];
       try {
         git('merge', '--no-commit', '--no-ff', head);
@@ -63,12 +73,12 @@ export async function benchmark(source, revision, limit) {
         conflicts = git('diff', '--name-only', '--diff-filter=U', '-z').split('\0').filter(Boolean);
         reference = error.status === 1 && conflicts.length ? 'conflict' : 'unavailable';
       }
-      rows.push({ commit, base, head, reference, predicted: forecast.state,
+      rows.push({ commit, base, head, inspectMs, reference, predicted: forecast.state,
         filesMatch: JSON.stringify(conflicts.sort()) === JSON.stringify([...forecast.files].sort()) });
       git('reset', '--hard', base);
     }
     return { revision, git: git('--version').trim(), platform: process.platform,
-      summary: summarize(rows), overlapBaseline: compareOverlap(rows, git), rows };
+      latencyMs: latency(rows), summary: summarize(rows), overlapBaseline: compareOverlap(rows, git), rows };
   } finally {
     rmSync(cwd, { recursive: true, force: true, maxRetries: 3 });
   }
