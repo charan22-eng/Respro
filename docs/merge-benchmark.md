@@ -29,6 +29,17 @@ The [runner](../server/scripts/merge-benchmark.js) takes the first 100 two-paren
 
 A failed reference is excluded. An unavailable forecast lowers coverage. Precision and recall use scored pairs and return null when undefined. Missing results or classification mismatches cause a nonzero exit. CI checks the stored counts and replays a small generated history offline.
 
+## Second sample from Click
+
+On [30 Click merges](click-results.json), Respro reproduced the two conflicts and 28 clean outcomes. Both conflict file sets matched. A shared-path check flagged seven pairs, including five false alarms. The two samples together cover 130 parent pairs, 18 conflicts and 16 false alarms from the shared-path check. Both projects belong to the Pallets ecosystem, and the small number of conflicts limits precision estimates.
+
+Run from the same Respro checkout after installing the server dependencies.
+
+```sh
+git clone --bare --single-branch --no-tags https://github.com/pallets/click.git ../click-history.git
+node server/scripts/merge-benchmark.js ../click-history.git 656c391b60c93f2cb052967f7e9c66a8d678900d 30 > click-replay.json
+```
+
 ## Limits
 
-Git 2.56.0 on Windows produced the recorded results. Both merge methods use Git's own machinery. This measures agreement for specific commits from one project. It cannot establish the original GitHub review state, predict future pushes, detect semantic bugs or generalize to all repositories. Squash merges and abandoned changes are absent from this sample.
+Git 2.56.0 on Windows produced the recorded results. Both merge methods use Git's own machinery. This measures agreement for specific commits from Flask and Click. It cannot establish the original GitHub review state, predict future pushes, detect semantic bugs or generalize to all repositories. Squash merges and abandoned changes are absent from this sample.

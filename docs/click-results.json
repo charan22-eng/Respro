@@ -1,0 +1,306 @@
+{
+  "revision": "656c391b60c93f2cb052967f7e9c66a8d678900d",
+  "git": "git version 2.56.0.windows.4",
+  "platform": "win32",
+  "summary": {
+    "pairs": 30,
+    "scored": 30,
+    "excluded": 0,
+    "unavailable": 0,
+    "tp": 2,
+    "tn": 28,
+    "fp": 0,
+    "fn": 0,
+    "coverage": 1,
+    "accuracy": 1,
+    "precision": 1,
+    "recall": 1,
+    "exactFileSets": 2
+  },
+  "overlapBaseline": {
+    "pairs": 30,
+    "scored": 30,
+    "excluded": 0,
+    "unavailable": 0,
+    "tp": 2,
+    "tn": 23,
+    "fp": 5,
+    "fn": 0,
+    "coverage": 1,
+    "accuracy": 0.8333,
+    "precision": 0.2857,
+    "recall": 1
+  },
+  "rows": [
+    {
+      "commit": "656c391b60c93f2cb052967f7e9c66a8d678900d",
+      "base": "4f776f287abe8ccccad8085ecfd8e1dbf33466f0",
+      "head": "e283178caea06b0cd36c3b57a6f5387c07d43ad3",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "4f776f287abe8ccccad8085ecfd8e1dbf33466f0",
+      "base": "08b803cf32ceb2ae6a772c62d5da42757a897d44",
+      "head": "7a81527cb44fad28614e214b9c1089a6b0757659",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "51054b8472203ddb65c607945d007344be1301d8",
+      "base": "73686c28ffb3e9b03fd945137052fea924e69770",
+      "head": "08b803cf32ceb2ae6a772c62d5da42757a897d44",
+      "reference": "conflict",
+      "predicted": "conflict",
+      "filesMatch": true,
+      "overlap": "conflict"
+    },
+    {
+      "commit": "08b803cf32ceb2ae6a772c62d5da42757a897d44",
+      "base": "e38188e9e205005d5af5f9e59df51904c984586a",
+      "head": "34e513b402804d0ab489b586ab3d7eb90a261bda",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "e38188e9e205005d5af5f9e59df51904c984586a",
+      "base": "8d0cd41bb5c36b792cc3a22d2c668472b8b9b079",
+      "head": "a2b9b2f29580aa253fdbc210718f047a1e98b916",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "conflict"
+    },
+    {
+      "commit": "8d0cd41bb5c36b792cc3a22d2c668472b8b9b079",
+      "base": "a46a95c733d0ed72f63cd2915f2bc4a09a7179f9",
+      "head": "cad975587f91ca2c9dde0ccaaaa75aa33a39554c",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "a46a95c733d0ed72f63cd2915f2bc4a09a7179f9",
+      "base": "8abb77a8432e03ed14a95f972b44f905279415a7",
+      "head": "7996a89c5a4ce1c451e2e1c9c5a00eb0c844d4ce",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "8abb77a8432e03ed14a95f972b44f905279415a7",
+      "base": "fdb65f4809719580436acb067410cec64433e5de",
+      "head": "2e2fcd59e6873d9eb6f302b93f951f276634f76b",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "2e2fcd59e6873d9eb6f302b93f951f276634f76b",
+      "base": "e57387dc36b03720a3fa721f46f60700e1e8e345",
+      "head": "94ad94f33ca7e0a04748cf9c084e343e7a608dfa",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "e57387dc36b03720a3fa721f46f60700e1e8e345",
+      "base": "831a687bc823391fa9897536081e0f81b0f7057b",
+      "head": "40134e1a8521d655984877abfbe80b87e3e67b49",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "conflict"
+    },
+    {
+      "commit": "fdb65f4809719580436acb067410cec64433e5de",
+      "base": "dd149eb3129d887a22202c3fafa5ceb0e0d7018d",
+      "head": "90a2973f85fffc4d8a20effb2bcdff3f394c5e62",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "conflict"
+    },
+    {
+      "commit": "dd149eb3129d887a22202c3fafa5ceb0e0d7018d",
+      "base": "ac0e297ec2d7d78455a7d18ce306996e668c4a85",
+      "head": "831a687bc823391fa9897536081e0f81b0f7057b",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "831a687bc823391fa9897536081e0f81b0f7057b",
+      "base": "57d9ac6c2cf793217c7d7b5386281539f17d701c",
+      "head": "ac0e297ec2d7d78455a7d18ce306996e668c4a85",
+      "reference": "conflict",
+      "predicted": "conflict",
+      "filesMatch": true,
+      "overlap": "conflict"
+    },
+    {
+      "commit": "ac0e297ec2d7d78455a7d18ce306996e668c4a85",
+      "base": "2247b35ea1c47c727d7a06e51fa280e12a863ff6",
+      "head": "f8c5a8efc17d01a9fb10bba961def4c3215ce369",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "2247b35ea1c47c727d7a06e51fa280e12a863ff6",
+      "base": "06b2a678741131fd577ce170e23e5ca0aeba0309",
+      "head": "9f0bcdf0d868edfc71435cd0aac2dcc08cf94828",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "06b2a678741131fd577ce170e23e5ca0aeba0309",
+      "base": "3cbaa76b6014be7427d1ab06b4af40f01e7c278e",
+      "head": "b90faad1788bc030bb3320938f07c9189f42d7d0",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "3cbaa76b6014be7427d1ab06b4af40f01e7c278e",
+      "base": "6aabf099bfdd4c1e75fe8d0e0d4241372b988ab1",
+      "head": "bb695aaecdef95832d167fc1d508921745aa824e",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "6aabf099bfdd4c1e75fe8d0e0d4241372b988ab1",
+      "base": "36baa15ff831b939a22bc527cd76ce653ef6f66d",
+      "head": "7944461a80b780d060899c8835acab3c273a04a6",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "57d9ac6c2cf793217c7d7b5386281539f17d701c",
+      "base": "16da191cb11639a6386178303c1d6ceaa1967bad",
+      "head": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "16da191cb11639a6386178303c1d6ceaa1967bad",
+      "base": "473f65225cfc65f996ab005e488d4fd4a0e5b0bd",
+      "head": "ff0c3692a06e3bbf464ab31fe745cce02dfd16ca",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "conflict"
+    },
+    {
+      "commit": "473f65225cfc65f996ab005e488d4fd4a0e5b0bd",
+      "base": "4fd4206320e521878c1a8b532a6e1abe03622e9f",
+      "head": "df7fe0b97297d07748dc2f88008e2bd136e0cf43",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "4fd4206320e521878c1a8b532a6e1abe03622e9f",
+      "base": "5125851aaa19840c82b9811193b2c2d6cf245326",
+      "head": "9048ab0c885f3a5a320f00559d0cbb8769113741",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "5125851aaa19840c82b9811193b2c2d6cf245326",
+      "base": "6d34602f4b0668a61873af1c547bfd40cb7deffc",
+      "head": "c4dd0cd968f61d0ee7a163af810bd695ed893ec3",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "6d34602f4b0668a61873af1c547bfd40cb7deffc",
+      "base": "5e7cf6b6db197de4259e91b299bd4313beb481b4",
+      "head": "685dadf1499d785082ab2c0b8e7c226b200b968d",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "5e7cf6b6db197de4259e91b299bd4313beb481b4",
+      "base": "8c73ff134480f436faa0d041bd19aaf949aac22c",
+      "head": "5c1963ae06bf17094f67dcb8f64c089ef1e52209",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "8c73ff134480f436faa0d041bd19aaf949aac22c",
+      "base": "bb695aaecdef95832d167fc1d508921745aa824e",
+      "head": "c53d3732b98c764932e146c007146ad402acb229",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "bb695aaecdef95832d167fc1d508921745aa824e",
+      "base": "70689853e39c30e36eb0d83d586cc914a74db9d3",
+      "head": "05f6fd0df4ecbd104eb7a229f9f185c2484dee69",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "conflict"
+    },
+    {
+      "commit": "70689853e39c30e36eb0d83d586cc914a74db9d3",
+      "base": "d036881798e34289a49b18a5c550c7cf687e5a7a",
+      "head": "f67c2bb6c2f055c1c7a57cd46c3697fc26a7742e",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "6d5bac5c712195cbfa9666ba0ecbf0573cdea356",
+      "base": "86949d19b930ef68a45566544cb4b9508d895d0d",
+      "head": "405a5481e4dbd5022799993d787bd8446137d9a3",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    },
+    {
+      "commit": "86949d19b930ef68a45566544cb4b9508d895d0d",
+      "base": "7944461a80b780d060899c8835acab3c273a04a6",
+      "head": "22177f857a34e3c35ba957553853a37f23feb37e",
+      "reference": "clean",
+      "predicted": "clean",
+      "filesMatch": true,
+      "overlap": "clean"
+    }
+  ]
+}
