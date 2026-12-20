@@ -1,5 +1,13 @@
 const github = 'https://github.com/charan22-eng/Respro';
 const known = new Map([
+  ['v1.2.0', {
+    title: 'Merge review',
+    highlights: [
+      'Tell shared files apart from Git conflicts',
+      'Discard stale comparisons when a peer branch changes',
+      'Explore 100 historical Flask merge replays',
+    ],
+  }],
   ['v1.1.0', {
     title: 'Multi-model assistant',
     highlights: [
